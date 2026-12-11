@@ -134,7 +134,7 @@ Title: **A composite's `RTC_CENTER` moves its other inner tiles**
 <details open>
 <summary>Draft</summary>
 
-A bug report on [projects.blender.org](https://projects.blender.org/blender/blender/issues/new) (Bug report template). Drafted 2026-12-02; kept as a report of its own, since Blender's triage takes one bug per report. The repro script it names (`deg_repro.py`) is kept with the private drafts, not in the repository: attach it when posting.
+A bug report on [projects.blender.org](https://projects.blender.org/blender/blender/issues/new) (Bug report template). Drafted 2026-12-02; kept as a report of its own, since Blender's triage takes one bug per report. The tracker was searched on 2026-12-11 (fourteen queries): no report of the same cost; the script was run again that day on 5.2.3 LTS and 5.3.0, with the same scaling on both. The repro script it names (`deg_repro.py`) is kept with the private drafts, not in the repository: attach it when posting.
 
 Title: **Depsgraph update after editing one mesh scales with the number of objects (eye-hidden ones included)**
 
@@ -144,7 +144,8 @@ Operating system: Windows 11 Pro
 Graphics card: NVIDIA RTX A1000 Laptop GPU
 
 **Blender Version**
-Broken: 5.3.0
+Broken: 5.3.0, 5.2.3 LTS
+Worked: none found (5.2.3 LTS scales the same way)
 
 **Short description of error**
 Moving one vertex of one mesh, then `view_layer.update()`, takes time in proportion to all the objects in the
@@ -174,6 +175,8 @@ relations rebuild each time it is toggled.
 Is the per-update cost expected to scale like this? An evaluation that visits only the tagged
 operations and their dependents would make it proportional to the change.
 
+No existing report found for this. #121019 (Depsgraph: Modernization) is the closest task.
+
 **Steps to reproduce**
 1. `blender --background --factory-startup --python deg_repro.py` (attached).
 2. It builds the scenes above and prints the medians for one vertex moved, one object moved, one eye
@@ -189,7 +192,7 @@ operations and their dependents would make it proportional to the change.
 <details open>
 <summary>Draft</summary>
 
-A bug report on [projects.blender.org](https://projects.blender.org/blender/blender/issues/new) (Bug report template). Drafted 2026-12-02; kept as a report of its own, since Blender's triage takes one bug per report. The repro script it names (`node_write_repro.py`) is kept with the private drafts, not in the repository: attach it when posting.
+A bug report on [projects.blender.org](https://projects.blender.org/blender/blender/issues/new) (Bug report template). Drafted 2026-12-02; kept as a report of its own, since Blender's triage takes one bug per report. The tracker was searched on 2026-12-11: no report of the same cost; the script was run again that day on 5.2.3 LTS and 5.3.0, with the same scaling on both. The repro script it names (`node_write_repro.py`) is kept with the private drafts, not in the repository: attach it when posting.
 
 Title: **Setting a node input or an Image Texture's image in one material scales with the number of materials**
 
@@ -199,7 +202,8 @@ Operating system: Windows 11 Pro
 Graphics card: NVIDIA RTX A1000 Laptop GPU
 
 **Blender Version**
-Broken: 5.3.0
+Broken: 5.3.0, 5.2.3 LTS
+Worked: none found (5.2.3 LTS scales the same way)
 
 **Short description of error**
 In a file with N materials (10 nodes each, one Image Texture), writing one value from Python into ONE
@@ -223,6 +227,9 @@ This matters when an add-on gives each new object its own material: in a streame
 Could the update be limited to the tree that owns the node (and the trees that use it as a group), and
 skipped when the value is unchanged?
 
+No existing report found for this. #98501 and #97375 were regressions of node edits from Python in
+3.1, fixed since; they scaled with the size of one tree, not with the number of trees in the file.
+
 **Steps to reproduce**
 1. `blender --background --factory-startup --python node_write_repro.py` (attached).
 2. It builds the files above and prints the medians.
@@ -240,13 +247,13 @@ skipped when the value is unchanged?
 | Request | To | Status |
 |---|---|---|
 | A first release and a PyPI package, so that the add-on installs the wheel from upstream and not from our fork; design choices on the parked items (Python's lock in the load-thread callback, the SQLite cache shared by two processes, geometric error on `TileLoadResult`, cache options, properties against methods). Opened to ask for Python 3.13 wheels, it became the thread of the Blender integration's feedback | [calebbuffa/cesium-native-python#2](https://github.com/calebbuffa/cesium-native-python/issues/2), issue | Opened 2026-06-08. Four pull requests merged from it; [The batch update of 2026-12-10](https://github.com/calebbuffa/cesium-native-python/issues/2#issuecomment-7597759303) was answered the same day: one pull request, the bump may go to v0.67, and a question on the import name (`cesna` instead of `cesium`). We were made collaborators |
-| Bump the vendored cesium-native from v0.59 to v0.66, in two steps. It brings the memory-safety fixes of the Draco and meshopt decoders, tiles with several contents, `VEC3` metadata columns and the view states a panorama would use ([what to recheck after the bump](/dev/cesium-native#after-the-bump-what-to-recheck-in-the-add-on)) | [calebbuffa/cesium-native-python#8](https://github.com/calebbuffa/cesium-native-python/issues/8), issue | Opened 2026-11-11. Answered on issue 2 on 2026-12-10: go ahead, to v0.67 |
+| Bump the vendored cesium-native from v0.59 to v0.66, in two steps. It brings the memory-safety fixes of the Draco and meshopt decoders, tiles with several contents, `VEC3` metadata columns and the view states a panorama would use ([what to recheck after the bump](/dev/cesium-native#after-the-bump-what-to-recheck-in-the-add-on)) | [calebbuffa/cesium-native-python#8](https://github.com/calebbuffa/cesium-native-python/issues/8), issue | Opened 2026-11-11. Answered on 2026-12-10, here and on issue 2: go ahead, straight to the latest version |
 | Cut tile geometry by a box or a polygon with a clipping `GltfModifier`, and leave out the tiles of a box with a tile excluder in C++. The add-on clips in its materials and tests boxes from Python ([Clipping](/features/clipping)) | [CesiumGS/cesium-native#1486](https://github.com/CesiumGS/cesium-native/issues/1486), issue | Opened 2026-11-02. Cesium agreed it belongs in cesium-native; [our reply of 2026-11-10](https://github.com/CesiumGS/cesium-native/issues/1486#issuecomment-6769509999) lists cuts that need no mesh boolean library; [numbers for the box excluder](https://github.com/CesiumGS/cesium-native/issues/1486#issuecomment-7593228774) added on 2026-12-10 |
 | A `ViewState` that takes an eye position, a culling volume and a function computing each tile's error, for panoramic, fisheye and other cameras that are not a pinhole. The add-on selects for six 90° views of a cube meanwhile ([Non-perspective cameras](/dev/cesium-native#non-perspective-cameras-orthographic-panoramic)) | [CesiumGS/cesium-native#1501](https://github.com/CesiumGS/cesium-native/issues/1501), issue | Opened 2026-11-14. No answer yet |
 | Let an application choose the tile load order: a comparison function, or a choice between a few built-in orders, on `TilesetOptions`. The order is fixed today: a group, then the angle to the view direction times the distance ([Which tiles load, and in which order](/dev/cesium-native#which-tiles-load-and-in-which-order)). The add-on only sets the options around it (`forbid_holes` on, `preload_siblings` off) | [CesiumGS/cesium-native#1524](https://github.com/CesiumGS/cesium-native/issues/1524), issue | Opened 2026-12-11. No answer yet |
 | `CurlAssetAccessor` on `curl_multi`: a few threads for hundreds of requests, the worker threads left to decoding. Today a request holds a worker thread for its whole round trip, so no more requests are in flight than there are cores ([Requests in flight](/dev/cesium-native#requests-in-flight)). Meanwhile: Ben Dyson's accessor, which runs the requests on threads of their own; ported into the add-on, off by default | [CesiumGS/cesium-native#1525](https://github.com/CesiumGS/cesium-native/issues/1525), issue | Opened 2026-12-11. No answer yet |
 | Size the points of an additively refined point cloud from the deepest loaded octree node around each point, so that a coarse tile's points shrink where finer tiles are shown. It is the method of the add-on's [adaptive size](/features/point-clouds#adaptive-size-under-finer-tiles-beta); the picture in the issue is a Blender render | [CesiumGS/cesium-unreal#1914](https://github.com/CesiumGS/cesium-unreal/issues/1914), issue | Opened 2026-11-04. [Our note of 2026-11-16](https://github.com/CesiumGS/cesium-unreal/issues/1914#issuecomment-6917500391) points to the three.js pull request below |
-| The same adaptive point size for implicit `ADD` octrees in `PointCloudEffectsPlugin`. The [Point clouds](/features/point-clouds#adaptive-size-under-finer-tiles-beta) page shows its comparison picture | [NASA-AMMOS/3DTilesRendererJS#1783](https://github.com/NASA-AMMOS/3DTilesRendererJS/issues/1783) and [#1792](https://github.com/NASA-AMMOS/3DTilesRendererJS/pull/1792), issue and its pull request | Opened 2026-10-29 and 2026-11-14. Reviewed by the maintainer on 2026-12-04: adaptive size on implicit octrees accepted, with changes asked for (the active-nodes texture updated in place, tiles loaded before the plugin, a leak when a root is removed, naming); milestone v0.5.6. The changes are made and committed locally since 2026-12-05 (lint and the 687 unit tests pass), not pushed yet; [the reply](#reply-to-the-review-of-the-adaptive-point-size-pull-request) is drafted |
+| The same adaptive point size for implicit `ADD` octrees in `PointCloudEffectsPlugin`. The [Point clouds](/features/point-clouds#adaptive-size-under-finer-tiles-beta) page shows its comparison picture | [NASA-AMMOS/3DTilesRendererJS#1783](https://github.com/NASA-AMMOS/3DTilesRendererJS/issues/1783) and [#1792](https://github.com/NASA-AMMOS/3DTilesRendererJS/pull/1792), issue and its pull request | Opened 2026-10-29 and 2026-11-14. Reviewed by the maintainer on 2026-12-04: adaptive size on implicit octrees accepted, with changes asked for (the active-nodes texture updated in place, tiles loaded before the plugin, a leak when a root is removed, naming); milestone v0.5.6. The changes are made and committed locally since 2026-12-05 (lint and the 687 unit tests pass), on the fork's side branch [`adaptive-point-size-review`](https://github.com/jo-chemla/3DTilesRendererJS/tree/adaptive-point-size-review) since 2026-12-11, not on the pull request yet; [the reply](#reply-to-the-review-of-the-adaptive-point-size-pull-request) is drafted |
 | A reference thread on the `KHR_gaussian_splatting` glTF extension for splats in 3D Tiles: the splat tiles the add-on reads ([Gaussian splats](/features/gaussian-splats)) | [NASA-AMMOS/3DTilesRendererJS#863](https://github.com/NASA-AMMOS/3DTilesRendererJS/issues/863) and [mrdoob/three.js#30101](https://github.com/mrdoob/three.js/issues/30101), issues | Opened 2024-12-11 |
 | Zoom with a middle-click drag in `EnvironmentControls`. A navigation gesture of the viewer, not a need of the add-on | [NASA-AMMOS/3DTilesRendererJS#788](https://github.com/NASA-AMMOS/3DTilesRendererJS/issues/788), issue | Opened 2024-10-07. Its pull request, #789, was closed on 2025-03-06 |
 | Let a 3D Tiles traversal go breadth first, so that a low screen-space error does not fill the view one deep branch at a time. The same question as [the load order](/dev/cesium-native#which-tiles-load-and-in-which-order) in cesium-native | [CesiumGS/cesium#12377](https://github.com/CesiumGS/cesium/issues/12377), issue | Opened 2024-12-17 |

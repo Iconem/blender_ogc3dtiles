@@ -49,42 +49,6 @@ Requests and comments that are written but not posted yet, kept here ready to pa
 button). Each is removed from this page once it is posted, and its row, if it has one, moves to
 [Still open, opened by us](#still-open-opened-by-us).
 
-### Reply to the review of the adaptive point size pull request
-
-<details open>
-<summary>Draft</summary>
-
-A comment on [NASA-AMMOS/3DTilesRendererJS#1792](https://github.com/NASA-AMMOS/3DTilesRendererJS/pull/1792), to post once the commit that answers the review is pushed to the pull request branch. The two commits (`a5fbc15c`, 2026-12-05, and `c20ca479`, 2026-12-11, which shortens the example, the comments and the tests) are on the fork's side branch `adaptive-point-size-review`: lint and the 684 unit tests pass, and the Potree example was opened in a headless browser on 2026-12-11 (the Potree lion and its 3D Tiles conversion, adaptive size on and off, depth colours, no console error). Drafted 2026-12-11.
-
-````md
-Pushed a commit that goes through the review:
-
-**Texture**
-- `ActiveNodesTexture` extends `DataTexture` and grows in place, so materials keep one reference and nothing is swapped on them anymore.
-- The map is now `_activeNodesTextures` (octree root to its texture, with the loaded tiles using it), read through `_getActiveNodesTextureInfo`. The texture is released with the octree's last loaded tile, which fixes the leak.
-
-**Which tiles are sized adaptively**
-- `getAdaptiveSizeRoot( tile )` and `getAdaptiveSizeOctant( tile )` replace `_getOctreeNode`, return no new object, and a `null` root means the tile is not sized adaptively. By default: the root of an implicit `ADD` octree with a box bounding volume.
-- The material setup goes through those two only, so nothing in `PointCloudEffectsPlugin` expects Potree anymore.
-- The active nodes are collected by walking each octree from its root and stopping at the first inactive tile.
-
-**Plugin added late**
-- `init` processes the tiles already loaded, as `ImageOverlayPlugin` does, and accounts for the tiles group transform for scenes already parented to it.
-
-**`PotreePlugin`**
-- Overrides the two functions above and no longer sets the texture or reaches into underscore-prefixed functions.
-- `adaptivePointSize` defaults to `true` there and is respected: when off, each node's points are sized by its own spacing.
-
-**Names, docs, example**
-- `_adaptiveMaterials` holds each material's octree root and its original size settings.
-- The docs for `adaptivePointSize` say that geometric error is not a point spacing, so the points of a 3D Tiles octree will not necessarily fill the gaps.
-- Kept the `adaptivePointSize` boolean. The Potree example has the lion as an implicit 3D Tiles octree, with a toggle.
-
-*Drafted with the help of Claude.*
-````
-
-</details>
-
 ### Answer to the maintainer on issue 2: one pull request, the import name, B3
 
 <details open>
@@ -255,7 +219,7 @@ No existing report found for this. #98501 and #97375 were regressions of node ed
 | Let an application choose the tile load order: a comparison function, or a choice between a few built-in orders, on `TilesetOptions`. The order is fixed today: a group, then the angle to the view direction times the distance ([Which tiles load, and in which order](/dev/cesium-native#which-tiles-load-and-in-which-order)). The add-on only sets the options around it (`forbid_holes` on, `preload_siblings` off) | [CesiumGS/cesium-native#1524](https://github.com/CesiumGS/cesium-native/issues/1524), issue | Opened 2026-12-11. No answer yet |
 | `CurlAssetAccessor` on `curl_multi`: a few threads for hundreds of requests, the worker threads left to decoding. Today a request holds a worker thread for its whole round trip, so no more requests are in flight than there are cores ([Requests in flight](/dev/cesium-native#requests-in-flight)). Meanwhile: Ben Dyson's accessor, which runs the requests on threads of their own; ported into the add-on, off by default | [CesiumGS/cesium-native#1525](https://github.com/CesiumGS/cesium-native/issues/1525), issue | Opened 2026-12-11. No answer yet |
 | Size the points of an additively refined point cloud from the deepest loaded octree node around each point, so that a coarse tile's points shrink where finer tiles are shown. It is the method of the add-on's [adaptive size](/features/point-clouds#adaptive-size-under-finer-tiles-beta); the picture in the issue is a Blender render | [CesiumGS/cesium-unreal#1914](https://github.com/CesiumGS/cesium-unreal/issues/1914), issue | Opened 2026-11-04. [Our note of 2026-11-16](https://github.com/CesiumGS/cesium-unreal/issues/1914#issuecomment-6917500391) points to the three.js pull request below |
-| The same adaptive point size for implicit `ADD` octrees in `PointCloudEffectsPlugin`. The [Point clouds](/features/point-clouds#adaptive-size-under-finer-tiles-beta) page shows its comparison picture | [NASA-AMMOS/3DTilesRendererJS#1783](https://github.com/NASA-AMMOS/3DTilesRendererJS/issues/1783) and [#1792](https://github.com/NASA-AMMOS/3DTilesRendererJS/pull/1792), issue and its pull request | Opened 2026-10-29 and 2026-11-14. Reviewed by the maintainer on 2026-12-04: adaptive size on implicit octrees accepted, with changes asked for (the active-nodes texture updated in place, tiles loaded before the plugin, a leak when a root is removed, naming); milestone v0.5.6. The changes are made and committed locally since 2026-12-05 (lint and the unit tests pass, the Potree example checked in a browser on 2026-12-11), on the fork's side branch [`adaptive-point-size-review`](https://github.com/jo-chemla/3DTilesRendererJS/tree/adaptive-point-size-review) since 2026-12-11, not on the pull request yet; [the reply](#reply-to-the-review-of-the-adaptive-point-size-pull-request) is drafted |
+| The same adaptive point size for implicit `ADD` octrees in `PointCloudEffectsPlugin`. The [Point clouds](/features/point-clouds#adaptive-size-under-finer-tiles-beta) page shows its comparison picture | [NASA-AMMOS/3DTilesRendererJS#1783](https://github.com/NASA-AMMOS/3DTilesRendererJS/issues/1783) and [#1792](https://github.com/NASA-AMMOS/3DTilesRendererJS/pull/1792), issue and its pull request | Opened 2026-10-29 and 2026-11-14. Reviewed by the maintainer on 2026-12-04: adaptive size on implicit octrees accepted, with changes asked for (the active-nodes texture updated in place, tiles loaded before the plugin, a leak when a root is removed, naming); milestone v0.5.6. The changes are on the pull request since 2026-12-11 (master merged in, a changelog entry, the Potree example checked in a browser; lint and the 777 unit tests pass), with [a comment that goes through the review](https://github.com/NASA-AMMOS/3DTilesRendererJS/pull/1792#issuecomment-7633638968). Waiting for the next review |
 | A reference thread on the `KHR_gaussian_splatting` glTF extension for splats in 3D Tiles: the splat tiles the add-on reads ([Gaussian splats](/features/gaussian-splats)) | [NASA-AMMOS/3DTilesRendererJS#863](https://github.com/NASA-AMMOS/3DTilesRendererJS/issues/863) and [mrdoob/three.js#30101](https://github.com/mrdoob/three.js/issues/30101), issues | Opened 2024-12-11 |
 | Zoom with a middle-click drag in `EnvironmentControls`. A navigation gesture of the viewer, not a need of the add-on | [NASA-AMMOS/3DTilesRendererJS#788](https://github.com/NASA-AMMOS/3DTilesRendererJS/issues/788), issue | Opened 2024-10-07. Its pull request, #789, was closed on 2025-03-06 |
 | Let a 3D Tiles traversal go breadth first, so that a low screen-space error does not fill the view one deep branch at a time. The same question as [the load order](/dev/cesium-native#which-tiles-load-and-in-which-order) in cesium-native | [CesiumGS/cesium#12377](https://github.com/CesiumGS/cesium/issues/12377), issue | Opened 2024-12-17 |

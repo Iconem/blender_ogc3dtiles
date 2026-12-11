@@ -26,11 +26,11 @@ Needs the docs name as upstream work, with no issue or pull request of their own
 
 | Request | To | Status | Our workaround |
 |---|---|---|---|
-| **Tile loading, two asks in one issue.** A choice of tile load order: a comparison function, or a choice between a few built-in orders, on `TilesetOptions`; the order is fixed today: a group, then the angle to the view direction times the distance ([Which tiles load, and in which order](/dev/cesium-native#which-tiles-load-and-in-which-order)). And `CurlAssetAccessor` on `curl_multi`: a few threads for hundreds of requests, the worker threads left to decoding; today a request holds a worker thread for its whole round trip, so no more requests are in flight than there are cores ([Requests in flight](/dev/cesium-native#requests-in-flight)) | CesiumGS/cesium-native, a new issue | [Drafted](#tile-loading-load-order-and-requests-in-flight) as one issue on 2026-12-10, not posted | The order is cesium-native's: the add-on only sets the options around it (`forbid_holes` on, `preload_siblings` off). For the requests, Ben Dyson's accessor, which runs them on threads of their own; ported into the add-on, off by default |
-| **The two branches proposed on issue 2**: [`batch/bindings`](https://github.com/jo-chemla/cesium-native-python/tree/batch/bindings) (callbacks that take Python's lock safely, `CachingAssetAccessor(accessor, cache)`, a default certificate bundle on Linux, a docstring on `ViewState`, a minimal preparer example, tests) and [`ci/release-partial`](https://github.com/jo-chemla/cesium-native-python/tree/ci/release-partial) (a build and the tests on pull requests, the `macos-15` runner, a release that keeps the wheels that built when a runner is lost) | calebbuffa/cesium-native-python, one or two pull requests, proposed in [a comment on issue 2](https://github.com/calebbuffa/cesium-native-python/issues/2#issuecomment-6860018015) | Built and tested on the fork since 2026-11-13. Waiting for the maintainer to say one pull request or two; asked again in [the batch update of 2026-12-10](https://github.com/calebbuffa/cesium-native-python/issues/2#issuecomment-7597759303), with the package name and the bump | The `certifi` bundle passed to curl, a lock file next to the cache, our own preparer; wheels are released from the fork |
-| **`BoxTileExcluder`**: a tile excluder for oriented boxes in C++, next to `RasterizedPolygonsTileExcluder` | calebbuffa/cesium-native-python, a pull request; the same class is asked of cesium-native in [#1486](https://github.com/CesiumGS/cesium-native/issues/1486) | Written and built on the fork branch [`feat/box-tile-excluder`](https://github.com/jo-chemla/cesium-native-python/tree/feat/box-tile-excluder) on 2026-12-02. Proposed on issue 2 in [the batch update of 2026-12-10](https://github.com/calebbuffa/cesium-native-python/issues/2#issuecomment-7597759303), with [its numbers on #1486](https://github.com/CesiumGS/cesium-native/issues/1486#issuecomment-7593228774) the same day; the pull request waits for the maintainer's answer | The excluder in Python, which takes Python's lock once per tile visited: over Rome a selection takes 54 to 61 ms in a *cut* mode, against 4 ms with the class ([Performance](/dev/performance#clip-boxes-tested-by-the-binding)) |
+| **A composite's `RTC_CENTER` moves its other inner tiles**: in a `cmpt`, a b3dm's centre is kept model-wide by `Model::merge`, so a b3dm first shifts every later inner tile and a later b3dm loses its centre. On CesiumJS's `Composite` sample the instanced boxes stand 6,369 km above the buildings | CesiumGS/cesium-native, a new issue | [Drafted](#a-composites-rtc_center-moves-its-other-inner-tiles), not posted | None: composite tiles with a b3dm centre are rare |
+| **The two branches proposed on issue 2**: [`batch/bindings`](https://github.com/jo-chemla/cesium-native-python/tree/batch/bindings) (callbacks that take Python's lock safely, `CachingAssetAccessor(accessor, cache)`, a default certificate bundle on Linux, a docstring on `ViewState`, a minimal preparer example, tests) and [`ci/release-partial`](https://github.com/jo-chemla/cesium-native-python/tree/ci/release-partial) (a build and the tests on pull requests, the `macos-15` runner, a release that keeps the wheels that built when a runner is lost) | calebbuffa/cesium-native-python, one or two pull requests, proposed in [a comment on issue 2](https://github.com/calebbuffa/cesium-native-python/issues/2#issuecomment-6860018015) | Built and tested on the fork since 2026-11-13. The maintainer answered on 2026-12-10: one pull request for all of it, and we were made collaborators of the repository. [Our answer](#answer-to-the-maintainer-on-issue-2-one-pull-request-the-import-name-b3) is drafted; the pull request is to open | The `certifi` bundle passed to curl, a lock file next to the cache, our own preparer; wheels are released from the fork |
+| **`BoxTileExcluder`**: a tile excluder for oriented boxes in C++, next to `RasterizedPolygonsTileExcluder` | calebbuffa/cesium-native-python, a pull request; the same class is asked of cesium-native in [#1486](https://github.com/CesiumGS/cesium-native/issues/1486) | Written and built on the fork branch [`feat/box-tile-excluder`](https://github.com/jo-chemla/cesium-native-python/tree/feat/box-tile-excluder) on 2026-12-02. Proposed on issue 2 in [the batch update of 2026-12-10](https://github.com/calebbuffa/cesium-native-python/issues/2#issuecomment-7597759303), with [its numbers on #1486](https://github.com/CesiumGS/cesium-native/issues/1486#issuecomment-7593228774) the same day. Accepted: it joins the one pull request | The excluder in Python, which takes Python's lock once per tile visited: over Rome a selection takes 54 to 61 ms in a *cut* mode, against 4 ms with the class ([Performance](/dev/performance#clip-boxes-tested-by-the-binding)) |
 | **Several finished tiles handed over in one call**: the main thread waits for Python's lock once per tile ([Roadmap](/dev/roadmap), [Performance](/dev/performance#round-10)). The ask: `Tileset.load_tiles` lets go of the lock and the `IPrepareRendererResources` trampoline takes it back for each `prepare_in_main_thread(tile, load_result)` cesium-native makes inside it; with a Python preparer, `load_tiles` would take the lock once for all the hand-overs of the call instead (an option, or the default). A batch callback with a list of tiles would need cesium-native to wait for the tile's render resources, which it takes back from each call, so the lock held once is the simpler shape | calebbuffa/cesium-native-python | Not drafted | The load threads stand aside while tiles are handed over: 1.9 ms a tile instead of 2.8 over Rome |
-| **The load threads' array work in C++**: positions, indices, UVs and images of a whole model returned in one call, without Python's lock. The ask: a function of the binding that `prepare_in_load_thread` calls on the tile's `Model`, and that returns as numpy arrays what `native_mesh.extract_mesh_payload` computes today in numpy: positions in float32, with the node transforms and Y-up to Z-up applied, centred on an offset; triangles as checked `int32` indices, degenerate ones dropped; UVs per corner with V turned over; unit normals; colours; the images. Computed in C++ with the lock let go, so that a load thread takes it only to wrap the result | calebbuffa/cesium-native-python; raised as item B3 of [issue 2](https://github.com/calebbuffa/cesium-native-python/issues/2) | Not drafted: issue 2 asks the maintainer to choose between this and a released lock | numpy in the load threads, with each tile read in fewer passes |
+| **The load threads' array work in C++**: positions, indices, UVs and images of a whole model returned in one call, without Python's lock. The ask: a function of the binding that `prepare_in_load_thread` calls on the tile's `Model`, and that returns as numpy arrays what `native_mesh.extract_mesh_payload` computes today in numpy: positions in float32, with the node transforms and Y-up to Z-up applied, centred on an offset; triangles as checked `int32` indices, degenerate ones dropped; UVs per corner with V turned over; unit normals; colours; the images. Computed in C++ with the lock let go, so that a load thread takes it only to wrap the result | calebbuffa/cesium-native-python; raised as item B3 of [issue 2](https://github.com/calebbuffa/cesium-native-python/issues/2) | Not drafted. The maintainer's answer of 2026-12-10: as much of this in C++ as possible, and is it still a cost? Measured small (about 2 ms a tile), which [our drafted answer](#answer-to-the-maintainer-on-issue-2-one-pull-request-the-import-name-b3) says | numpy in the load threads, with each tile read in fewer passes |
 
 </details>
 
@@ -49,87 +49,80 @@ Requests and comments that are written but not posted yet, kept here ready to pa
 button). Each is removed from this page once it is posted, and its row, if it has one, moves to
 [Still open, opened by us](#still-open-opened-by-us).
 
-### Tile loading: load order and requests in flight
+### Reply to the review of the adaptive point size pull request
 
 <details open>
 <summary>Draft</summary>
 
-A new issue on [CesiumGS/cesium-native](https://github.com/CesiumGS/cesium-native/issues/new). Assembled on 2026-12-10 from two drafts (the load order, 2026-11-29, and `curl_multi`, 2026-12-01).
-
-Title: **Tile loading: a choice of load order, and `CurlAssetAccessor` requests that don't hold a worker thread**
+A comment on [NASA-AMMOS/3DTilesRendererJS#1792](https://github.com/NASA-AMMOS/3DTilesRendererJS/pull/1792), to post once the commit that answers the review is pushed to the pull request branch. That commit (`a5fbc15c`, 2026-12-05) is in a local clone only: lint and the 687 unit tests pass, the Potree example was not opened in a browser. Drafted 2026-12-11.
 
 ````md
-Two asks on how tiles load, from streaming through [calebbuffa/cesium-native-python](https://github.com/calebbuffa/cesium-native-python) in [iconem/blender_ogc3dtiles](https://github.com/iconem/blender_ogc3dtiles). I can split them into two issues if you prefer.
+Pushed a commit that goes through the review:
 
-## 1. Let applications choose the tile load order
+**Texture**
+- `ActiveNodesTexture` extends `DataTexture` and grows in place, so materials keep one reference and nothing is swapped on them anymore.
+- The map is now `_activeNodesTextures` (octree root to its texture, with the loaded tiles using it), read through `_getActiveNodesTextureInfo`. The texture is released with the octree's last loaded tile, which fixes the leak.
 
-In v0.59, `Tileset::_visitTile` puts each tile to load into one of three groups (`TileLoadTask.h`). *Urgent* holds a tile that meets the SSE but whose children are still drawn because it isn't loaded, typically after zooming out. *Normal* holds tiles needed for the view, and *Preload* holds ancestors and siblings. Inside a group, `computeTilePriority` orders by `(1 - dot(direction to tile, view direction)) * distance`, smallest first. For an interactive viewer that is a good default.
+**Which tiles are sized adaptively**
+- `getAdaptiveSizeRoot( tile )` and `getAdaptiveSizeOctant( tile )` replace `_getOctreeNode`, return no new object, and a `null` root means the tile is not sized adaptively. By default: the root of an implicit `ADD` octree with a box bounding volume.
+- The material setup goes through those two only, so nothing in `PointCloudEffectsPlugin` expects Potree anymore.
+- The active nodes are collected by walking each octree from its root and stopping at the first inactive tile.
 
-Other viewers order differently:
-- CesiumJS folds distance, screen centre, tree depth (shallower first unless `preferLeaves`), progressive resolution and flight preloading into one priority.
-- 3DTilesRendererJS exposes a replaceable `priorityCallback` on its download and parse queues.
+**Plugin added late**
+- `init` processes the tiles already loaded, as `ImageOverlayPlugin` does, and accounts for the tiles group transform for scenes already parented to it.
 
-Other uses want another order:
-- An offline or converged render waits for every tile anyway; breadth first gives a complete low-detail image early.
-- A camera on a known path wants depth first ahead of it.
-- An application with its own occlusion information could load what is visible first.
+**`PotreePlugin`**
+- Overrides the two functions above and no longer sets the texture or reaches into underscore-prefixed functions.
+- `adaptivePointSize` defaults to `true` there and is respected: when off, each node's points are sized by its own spacing.
 
-Would you accept a comparison callback on `TilesetOptions`, or, simpler for bindings, an enum of built-in orders (current, breadth first, depth first, by screen-space error)? Which tiles load wouldn't change, only the order.
-
-## 2. `CurlAssetAccessor`: requests in flight limited by the worker threads
-
-**Today**
-- `CurlAssetAccessor::get` and `request` run `curl_easy_perform` inside `asyncSystem.runInWorkerThread`, so each request holds a worker thread for its whole round trip.
-- Those threads also decode tiles. With one thread per core, no more requests are in flight than there are cores, whatever `maximumSimultaneousTileLoads` says.
-- Cesium for Unreal and Unity have their own accessors on the engines' HTTP stacks. `CurlAssetAccessor` is what standalone apps and bindings use.
-
-**Measured** by Ben Dyson ([BenDyson-Arch/blender_ogc3dtiles](https://github.com/BenDyson-Arch/blender_ogc3dtiles/tree/experimental), [jo-chemla/blender_ogc3dtiles#6](https://github.com/jo-chemla/blender_ogc3dtiles/issues/6)), 300 ms round trip:
-- at most 16 requests in flight with the default task processor;
-- 32 requests/s on 10 threads, 165 on 64, 634 on 256, by giving the accessor a task processor of its own.
-
-That workaround costs one thread per request in flight, and the decode threads still share the machine with hundreds of idle ones.
-
-**Proposal**
-- `CurlAssetAccessor` drives its transfers with `curl_multi`: one thread (or a few) runs `curl_multi_poll` and resolves each request's promise when its transfer completes.
-- The worker threads only decode. Requests in flight are bounded by an option on `CurlAssetAccessorOptions` (or by `maximumSimultaneousTileLoads`), not by the thread count.
-- The handle cache stays, and with a curl built for HTTP/2, requests to one host can share a connection.
-
-Would you take a PR along these lines? Happy to test a branch of either on slow servers and raster overlays!
-
-## Also, minor: a composite's `RTC_CENTER` moves its other inner tiles
-
-- `B3dmToGltfConverter` writes the b3dm's `RTC_CENTER` as a model-wide `CESIUM_RTC` ([B3dmToGltfConverter.cpp#L168-L183](https://github.com/CesiumGS/cesium-native/blob/v0.67.0/CesiumGltfConverters/src/B3dmToGltfConverter.cpp#L168-L183)); `I3dmToGltfConverter` bakes its own into the root nodes ([I3dmToGltfConverter.cpp#L1001-L1003](https://github.com/CesiumGS/cesium-native/blob/v0.67.0/CesiumGltfConverters/src/I3dmToGltfConverter.cpp#L1001-L1003)).
-- `CmptToGltfConverter` then joins the inner models with `Model::merge` ([CmptToGltfConverter.cpp#L110-L119](https://github.com/CesiumGS/cesium-native/blob/v0.67.0/CesiumGltfConverters/src/CmptToGltfConverter.cpp#L110-L119)), which keeps the first model's extensions and drops the others' (only `EXT_structural_metadata` is merged, [Model.cpp#L138](https://github.com/CesiumGS/cesium-native/blob/v0.67.0/CesiumGltf/src/Model.cpp#L138)).
-- So a b3dm first shifts every later inner tile by its centre, and a b3dm after the first loses its centre. On CesiumJS's [`Composite` sample](https://github.com/CesiumGS/cesium/tree/1.148.1/Specs/Data/Cesium3DTiles/Composite/Composite) (a b3dm with `RTC_CENTER`, then an i3dm with absolute positions) the boxes stand 6,369 km above the buildings. CesiumJS draws each inner tile on its own, as the [composite spec](https://github.com/CesiumGS/3d-tiles/tree/main/specification/TileFormats/Composite) expects.
-- A possible fix: before merging, bake each inner model's `CESIUM_RTC` into its root nodes with `applyRtcToNodes`, as the i3dm path already does.
+**Names, docs, example**
+- `_adaptiveMaterials` holds each material's octree root and its original size settings.
+- The docs for `adaptivePointSize` say that geometric error is not a point spacing, so the points of a 3D Tiles octree will not necessarily fill the gaps.
+- Kept the `adaptivePointSize` boolean. The Potree example has the lion as an implicit 3D Tiles octree, with a toggle.
 
 *Drafted with the help of Claude.*
 ````
 
 </details>
 
-### Extruded buildings from vector tiles: a follow-up on the MVT thread
+### Answer to the maintainer on issue 2: one pull request, the import name, B3
 
 <details open>
 <summary>Draft</summary>
 
-A follow-up comment on [CesiumGS/cesium-native#1377](https://github.com/CesiumGS/cesium-native/issues/1377), under [our comment of 2026-11-29](https://github.com/CesiumGS/cesium-native/issues/1377#issuecomment-7256037274), which already gives the uses and the sources. Drafted 2026-12-10; it replaces the draft of a separate issue.
+A comment on [calebbuffa/cesium-native-python#2](https://github.com/calebbuffa/cesium-native-python/issues/2), answering [his comment of 2026-12-10](https://github.com/calebbuffa/cesium-native-python/issues/2#issuecomment-7597759303): one pull request, v0.67 welcome, a question on the import name (`cesna`) and one on B3. Drafted 2026-12-11. The opinion on the import name is a suggestion to check before posting.
 
 ````md
-A follow-up on the *Geometry, not only pixels* point of my comment above, narrowed to one ask, probably for later: buildings extruded at runtime.
+**One PR**: will do. `batch/bindings`, `ci/release-partial` and `feat/box-tile-excluder` go in together, with the package rename to `cesium-native-python`. The bump to v0.67 follows as a second PR once that CI is in, since it rebuilds every vcpkg port.
 
-- Web maps already do it tile by tile: MapLibre's `fill-extrusion` builds walls and flat roofs from `height` and `min_height`.
-- 3D buildings in cesium-native come from tilesets made beforehand today: Cesium OSM Buildings, or a converter such as [Geodan/pg2b3dm](https://github.com/Geodan/pg2b3dm) run over PostGIS.
+**Import name**
+- Now is the right time: nothing is released yet, and the add-on follows with a one-line change on its side.
+- `cesna` is short, but hard to guess from the package name and one letter away from Cessna.
+- I'd lean towards `cesium_native`: it matches `pip install cesium-native-python` and says what it wraps. Happy with either, your call, and I'll put it in the same PR.
 
-**Ask**, once vector tiles are decoded: an optional step that returns glTF per tile
-- footprints extruded from a height attribute and a base attribute, with a default when they are missing;
-- roof shapes later (OSM `roof:shape`, `roof:height`), starting with flat and pitched;
-- feature IDs and properties kept as `EXT_mesh_features` / `EXT_structural_metadata`, so styling and picking work as on any tileset;
-- the zoom levels as the levels of detail, and the result going through the usual selection, excluders and `GltfModifier`.
+**B3**: still open, but small.
+- The mesh extraction (numpy, under Python's lock) runs in `prepare_in_load_thread`: about 2 ms per tile on a photomesh, and loading is bound by the network, so moving it to C++ would gain little today.
+- What costs more now is the main thread taking the lock once per finished tile: 1.9 ms a tile over Google's tiles of Rome. `Tileset.load_tiles` taking the lock once for all the hand-overs of a call would help more; I'll write that up separately.
 
-I wrote above that what to do with the features could stay with each engine. For buildings a shared step would be worth it: every integration (Unreal, Unity, Omniverse, bindings) would get live buildings over any terrain or photomesh without a conversion step.
+*Drafted with the help of Claude.*
+````
 
-Would this fit the epic, or rather a separate issue once the decoding is in? Happy to test a branch!
+</details>
+
+### A composite's `RTC_CENTER` moves its other inner tiles
+
+<details open>
+<summary>Draft</summary>
+
+A new issue on [CesiumGS/cesium-native](https://github.com/CesiumGS/cesium-native/issues/new). Checked in the source of v0.67.0 on 2026-12-09. Left out of the two issues posted on 2026-12-11 (#1524, #1525), kept here.
+
+Title: **A composite's `RTC_CENTER` moves its other inner tiles**
+
+````md
+- `B3dmToGltfConverter` writes the b3dm's `RTC_CENTER` as a model-wide `CESIUM_RTC` ([B3dmToGltfConverter.cpp#L168-L183](https://github.com/CesiumGS/cesium-native/blob/v0.67.0/CesiumGltfConverters/src/B3dmToGltfConverter.cpp#L168-L183)); `I3dmToGltfConverter` bakes its own into the root nodes ([I3dmToGltfConverter.cpp#L1001-L1003](https://github.com/CesiumGS/cesium-native/blob/v0.67.0/CesiumGltfConverters/src/I3dmToGltfConverter.cpp#L1001-L1003)).
+- `CmptToGltfConverter` then joins the inner models with `Model::merge` ([CmptToGltfConverter.cpp#L110-L119](https://github.com/CesiumGS/cesium-native/blob/v0.67.0/CesiumGltfConverters/src/CmptToGltfConverter.cpp#L110-L119)), which keeps the first model's extensions and drops the others' (only `EXT_structural_metadata` is merged, [Model.cpp#L138](https://github.com/CesiumGS/cesium-native/blob/v0.67.0/CesiumGltf/src/Model.cpp#L138)).
+- So a b3dm first shifts every later inner tile by its centre, and a b3dm after the first loses its centre. On CesiumJS's [`Composite` sample](https://github.com/CesiumGS/cesium/tree/1.148.1/Specs/Data/Cesium3DTiles/Composite/Composite) (a b3dm with `RTC_CENTER`, then an i3dm with absolute positions) the boxes stand 6,369 km above the buildings. CesiumJS draws each inner tile on its own, as the [composite spec](https://github.com/CesiumGS/3d-tiles/tree/main/specification/TileFormats/Composite) expects.
+- A possible fix: before merging, bake each inner model's `CESIUM_RTC` into its root nodes with `applyRtcToNodes`, as the i3dm path already does.
 
 *Drafted with the help of Claude.*
 ````
@@ -242,16 +235,18 @@ skipped when the value is unchanged?
 ## Still open, opened by us
 
 <details open>
-<summary>24 requests</summary>
+<summary>26 requests</summary>
 
 | Request | To | Status |
 |---|---|---|
-| A first release and a PyPI package, so that the add-on installs the wheel from upstream and not from our fork; design choices on the parked items (Python's lock in the load-thread callback, the SQLite cache shared by two processes, geometric error on `TileLoadResult`, cache options, properties against methods). Opened to ask for Python 3.13 wheels, it became the thread of the Blender integration's feedback | [calebbuffa/cesium-native-python#2](https://github.com/calebbuffa/cesium-native-python/issues/2), issue | Opened 2026-06-08. Four pull requests merged from it; [our comment of 2026-11-13](https://github.com/calebbuffa/cesium-native-python/issues/2#issuecomment-6860018015) and [the batch update of 2026-12-10](https://github.com/calebbuffa/cesium-native-python/issues/2#issuecomment-7597759303) (box excluder, package name, bump) await an answer |
-| Bump the vendored cesium-native from v0.59 to v0.66, in two steps. It brings the memory-safety fixes of the Draco and meshopt decoders, tiles with several contents, `VEC3` metadata columns and the view states a panorama would use ([what to recheck after the bump](/dev/cesium-native#after-the-bump-what-to-recheck-in-the-add-on)) | [calebbuffa/cesium-native-python#8](https://github.com/calebbuffa/cesium-native-python/issues/8), issue | Opened 2026-11-11. No answer yet |
+| A first release and a PyPI package, so that the add-on installs the wheel from upstream and not from our fork; design choices on the parked items (Python's lock in the load-thread callback, the SQLite cache shared by two processes, geometric error on `TileLoadResult`, cache options, properties against methods). Opened to ask for Python 3.13 wheels, it became the thread of the Blender integration's feedback | [calebbuffa/cesium-native-python#2](https://github.com/calebbuffa/cesium-native-python/issues/2), issue | Opened 2026-06-08. Four pull requests merged from it; [The batch update of 2026-12-10](https://github.com/calebbuffa/cesium-native-python/issues/2#issuecomment-7597759303) was answered the same day: one pull request, the bump may go to v0.67, and a question on the import name (`cesna` instead of `cesium`). We were made collaborators |
+| Bump the vendored cesium-native from v0.59 to v0.66, in two steps. It brings the memory-safety fixes of the Draco and meshopt decoders, tiles with several contents, `VEC3` metadata columns and the view states a panorama would use ([what to recheck after the bump](/dev/cesium-native#after-the-bump-what-to-recheck-in-the-add-on)) | [calebbuffa/cesium-native-python#8](https://github.com/calebbuffa/cesium-native-python/issues/8), issue | Opened 2026-11-11. Answered on issue 2 on 2026-12-10: go ahead, to v0.67 |
 | Cut tile geometry by a box or a polygon with a clipping `GltfModifier`, and leave out the tiles of a box with a tile excluder in C++. The add-on clips in its materials and tests boxes from Python ([Clipping](/features/clipping)) | [CesiumGS/cesium-native#1486](https://github.com/CesiumGS/cesium-native/issues/1486), issue | Opened 2026-11-02. Cesium agreed it belongs in cesium-native; [our reply of 2026-11-10](https://github.com/CesiumGS/cesium-native/issues/1486#issuecomment-6769509999) lists cuts that need no mesh boolean library; [numbers for the box excluder](https://github.com/CesiumGS/cesium-native/issues/1486#issuecomment-7593228774) added on 2026-12-10 |
 | A `ViewState` that takes an eye position, a culling volume and a function computing each tile's error, for panoramic, fisheye and other cameras that are not a pinhole. The add-on selects for six 90° views of a cube meanwhile ([Non-perspective cameras](/dev/cesium-native#non-perspective-cameras-orthographic-panoramic)) | [CesiumGS/cesium-native#1501](https://github.com/CesiumGS/cesium-native/issues/1501), issue | Opened 2026-11-14. No answer yet |
+| Let an application choose the tile load order: a comparison function, or a choice between a few built-in orders, on `TilesetOptions`. The order is fixed today: a group, then the angle to the view direction times the distance ([Which tiles load, and in which order](/dev/cesium-native#which-tiles-load-and-in-which-order)). The add-on only sets the options around it (`forbid_holes` on, `preload_siblings` off) | [CesiumGS/cesium-native#1524](https://github.com/CesiumGS/cesium-native/issues/1524), issue | Opened 2026-12-11. No answer yet |
+| `CurlAssetAccessor` on `curl_multi`: a few threads for hundreds of requests, the worker threads left to decoding. Today a request holds a worker thread for its whole round trip, so no more requests are in flight than there are cores ([Requests in flight](/dev/cesium-native#requests-in-flight)). Meanwhile: Ben Dyson's accessor, which runs the requests on threads of their own; ported into the add-on, off by default | [CesiumGS/cesium-native#1525](https://github.com/CesiumGS/cesium-native/issues/1525), issue | Opened 2026-12-11. No answer yet |
 | Size the points of an additively refined point cloud from the deepest loaded octree node around each point, so that a coarse tile's points shrink where finer tiles are shown. It is the method of the add-on's [adaptive size](/features/point-clouds#adaptive-size-under-finer-tiles-beta); the picture in the issue is a Blender render | [CesiumGS/cesium-unreal#1914](https://github.com/CesiumGS/cesium-unreal/issues/1914), issue | Opened 2026-11-04. [Our note of 2026-11-16](https://github.com/CesiumGS/cesium-unreal/issues/1914#issuecomment-6917500391) points to the three.js pull request below |
-| The same adaptive point size for implicit `ADD` octrees in `PointCloudEffectsPlugin`. The [Point clouds](/features/point-clouds#adaptive-size-under-finer-tiles-beta) page shows its comparison picture | [NASA-AMMOS/3DTilesRendererJS#1783](https://github.com/NASA-AMMOS/3DTilesRendererJS/issues/1783) and [#1792](https://github.com/NASA-AMMOS/3DTilesRendererJS/pull/1792), issue and its pull request | Opened 2026-10-29 and 2026-11-14. Reviewed by the maintainer on 2026-12-04: adaptive size on implicit octrees accepted, with changes asked for (the active-nodes texture updated in place, tiles loaded before the plugin, a leak when a root is removed, naming); milestone v0.5.6. The changes are made and committed locally since 2026-12-05 (lint and the 687 unit tests pass), not pushed yet |
+| The same adaptive point size for implicit `ADD` octrees in `PointCloudEffectsPlugin`. The [Point clouds](/features/point-clouds#adaptive-size-under-finer-tiles-beta) page shows its comparison picture | [NASA-AMMOS/3DTilesRendererJS#1783](https://github.com/NASA-AMMOS/3DTilesRendererJS/issues/1783) and [#1792](https://github.com/NASA-AMMOS/3DTilesRendererJS/pull/1792), issue and its pull request | Opened 2026-10-29 and 2026-11-14. Reviewed by the maintainer on 2026-12-04: adaptive size on implicit octrees accepted, with changes asked for (the active-nodes texture updated in place, tiles loaded before the plugin, a leak when a root is removed, naming); milestone v0.5.6. The changes are made and committed locally since 2026-12-05 (lint and the 687 unit tests pass), not pushed yet; [the reply](#reply-to-the-review-of-the-adaptive-point-size-pull-request) is drafted |
 | A reference thread on the `KHR_gaussian_splatting` glTF extension for splats in 3D Tiles: the splat tiles the add-on reads ([Gaussian splats](/features/gaussian-splats)) | [NASA-AMMOS/3DTilesRendererJS#863](https://github.com/NASA-AMMOS/3DTilesRendererJS/issues/863) and [mrdoob/three.js#30101](https://github.com/mrdoob/three.js/issues/30101), issues | Opened 2024-12-11 |
 | Zoom with a middle-click drag in `EnvironmentControls`. A navigation gesture of the viewer, not a need of the add-on | [NASA-AMMOS/3DTilesRendererJS#788](https://github.com/NASA-AMMOS/3DTilesRendererJS/issues/788), issue | Opened 2024-10-07. Its pull request, #789, was closed on 2025-03-06 |
 | Let a 3D Tiles traversal go breadth first, so that a low screen-space error does not fill the view one deep branch at a time. The same question as [the load order](/dev/cesium-native#which-tiles-load-and-in-which-order) in cesium-native | [CesiumGS/cesium#12377](https://github.com/CesiumGS/cesium/issues/12377), issue | Opened 2024-12-17 |
@@ -284,7 +279,7 @@ Opened by others. We commented, were asked, or follow the thread.
 |---|---|---|
 | A user asks how to render the tilesets the binding loads | [calebbuffa/cesium-native-python#6](https://github.com/calebbuffa/cesium-native-python/issues/6), issue | Opened 2026-10-22. [Our answer of 2026-11-12](https://github.com/calebbuffa/cesium-native-python/issues/6#issuecomment-6828272518) gives the add-on as a worked example of a renderer on top of it |
 | Tiles on the other side of the globe are not culled. A worldwide tileset of tilesets makes requests for datasets below the horizon | [CesiumGS/cesium-native#596](https://github.com/CesiumGS/cesium-native/issues/596), issue | Opened 2023-02-22. [Our comment of 2026-11-29](https://github.com/CesiumGS/cesium-native/issues/596#issuecomment-7257019321) asks for horizon culling |
-| Mapbox Vector Tiles in cesium-native. Vector tiles cannot come through the add-on's overlays until then ([Raster overlays](/features/raster-overlays)) | [CesiumGS/cesium-native#1377](https://github.com/CesiumGS/cesium-native/issues/1377), issue | Opened 2026-05-27. [Our comment of 2026-11-29](https://github.com/CesiumGS/cesium-native/issues/1377#issuecomment-7256037274) gives our uses: water and land-cover masks for procedural content. [A follow-up](#extruded-buildings-from-vector-tiles-a-follow-up-on-the-mvt-thread) on extruded buildings is drafted |
+| Mapbox Vector Tiles in cesium-native. Vector tiles cannot come through the add-on's overlays until then ([Raster overlays](/features/raster-overlays)) | [CesiumGS/cesium-native#1377](https://github.com/CesiumGS/cesium-native/issues/1377), issue | Opened 2026-05-27. [Our comment of 2026-11-29](https://github.com/CesiumGS/cesium-native/issues/1377#issuecomment-7256037274) gives our uses: water and land-cover masks for procedural content; [a follow-up of 2026-12-11](https://github.com/CesiumGS/cesium-native/issues/1377#issuecomment-7619809393) asks for buildings extruded at runtime |
 | External assets of glTF 2.1, a part of 3D Tiles 2.0. For the binding's next bumps | [CesiumGS/cesium-native#1465](https://github.com/CesiumGS/cesium-native/issues/1465), issue | Opened 2026-10-12. Followed |
 | Let clipping polygons change the geometry and not only hide pixels, so that physics, picking and shadows see the cut. The request that cesium-native#1486 builds on | [CesiumGS/cesium-unreal#1644](https://github.com/CesiumGS/cesium-unreal/issues/1644), issue | Opened 2025-03-31. Followed |
 | Gaussian splats in Cesium for Omniverse, with the question of what goes into cesium-native | [CesiumGS/cesium-omniverse#750](https://github.com/CesiumGS/cesium-omniverse/issues/750), issue | Opened 2025-07-22. Followed |

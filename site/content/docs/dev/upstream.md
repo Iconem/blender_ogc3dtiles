@@ -93,7 +93,7 @@ Title: **A composite's `RTC_CENTER` moves its other inner tiles**
 
 </details>
 
-Blender's [AI Contributions Policy](https://developer.blender.org/docs/handbook/contributing/ai_contributions/) covers bug reports: the reporter writes the description in their own words, understands and has checked everything in it, and clearly marks any text or script passed along from a tool. Maintainers may close a report they suspect does not follow it. So the two drafts below are material to rewrite by hand, not text to paste, and the scripts are to be marked as written with Claude. Neither goes as a comment on #121019, which is a task for the module's own planning: each is filed as its own report that mentions it. Read 2026-12-11.
+Blender's [AI Contributions Policy](https://developer.blender.org/docs/handbook/contributing/ai_contributions/) covers bug reports: the reporter writes the description in their own words, understands and has checked everything in it, and clearly marks any text or script passed along from a tool. Maintainers may close a report they suspect does not follow it. So the two drafts below are material to rewrite by hand, not text to paste, and the scripts are to be marked as written with Claude. Neither goes as a comment on #121019, which is a task for the module's own planning: each is filed as its own report that mentions it. Read 2026-12-11. **Postponed on 2026-12-11** until Jonathan has rewritten both in his own words.
 
 ### Depsgraph update after editing one mesh scales with the number of objects (eye-hidden ones included)
 

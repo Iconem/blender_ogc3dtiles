@@ -2367,6 +2367,20 @@ C++ would give back at most those 3 ms a tile on threads that are not the limit:
 the decoding and all this Python, Rome fills as soon as with 20 (25.1 s against 24.0, above). **Not built: it
 would not fill a view sooner.**
 
+### The add-on's Python accessor on every request
+
+Every request passes through a Python accessor of the add-on (`asset_fixes.make_accessor`: `data:` URIs,
+subtree JSON, URL template tokens), which takes Python's lock on a worker thread. Would it pay to move it
+into the binding? Rome at 1080p, three views, the accessor in place and left out, alternated, 7 runs each
+(13 December 2026, v0.59 wheel, no pool):
+
+| | Three views complete | Wait per tile handed over |
+|---|---|---|
+| With the Python accessor | 26.0 s (24.0 to 28.3) | 0.107 ms |
+| Without it | 25.1 s (24.2 to 28.6) | 0.093 ms |
+
+The ranges overlap: the accessor is not what bounds the fill, and it stays in Python.
+
 ### Preload Margin: a wider frame for the selection
 
 *Preload Margin* (LOD / Streaming, 0 by default) gives the tile selection a frame that much wider and taller

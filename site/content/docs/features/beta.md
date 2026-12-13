@@ -157,7 +157,7 @@ Limits:
 - Tried without a window only, on Blender 5.3: the panel's buttons were not clicked.
 
 Checked on the public *Apollonia* scene (15 of its 16 photos have a pose): the point cloud of the site,
-streamed through the photo camera of a 1960s picture of the colonnade and drawn through that camera, puts
+streamed through the photo camera of an archive picture of the colonnade and drawn through that camera, puts
 every column on its column in the picture. A COLMAP model written the way the platform exports one lands its
 cameras within 0.05 mm of the platform's.
 

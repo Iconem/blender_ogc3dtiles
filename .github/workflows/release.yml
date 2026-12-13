@@ -83,9 +83,10 @@ jobs:
           gh release upload "$TAG" "$ZIP" index.json --clobber
 
   # Zips with the wheel inside, for extensions.blender.org: one per platform, for each Python Blender ships
-  # (cp311: Blender 5.0, cp313: 5.1 and later). Run by hand: Actions > release extension > Run workflow.
+  # (cp311: Blender 5.0, cp313: 5.1 and later). Built and attached on every version tag, so that a release is
+  # complete from the one tag push; by hand as well: Actions > release extension > Run workflow.
   platform-zips:
-    if: github.event_name == 'workflow_dispatch' && inputs.platform_zips
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.platform_zips)
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -110,10 +111,10 @@ jobs:
           path: dist/platform/${{ matrix.python }}/*.zip
 
       - name: Attach to release
-        if: inputs.release_tag != ''
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.release_tag }}
+          TAG: ${{ inputs.release_tag || github.ref_name }}
         # the release is made by the package job, of this run or of the tag push: it can be a few seconds behind
         run: |
           for i in $(seq 1 30); do

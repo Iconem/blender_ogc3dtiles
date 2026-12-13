@@ -8,6 +8,9 @@ main branch and not in a release zip yet.
 
 ## Unreleased
 
+- **Release workflow**: a version tag now builds the six zips that carry the wheel as well, so a release is
+  complete from the tag push. 0.6.12 first went out with the plain zip only.
+
 ## 0.6.12 (2026-12-12)
 
 - **Streaming progress in the viewport** (Ben Dyson's

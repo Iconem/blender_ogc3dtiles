@@ -24,9 +24,10 @@ before), so there is no need for a build per feature. Each manifest carries the
 matching `blender_version_min` and `blender_version_max`, so the platform serves the right one. Six zips in
 all; macOS Intel and the ARM builds of Windows and Linux have no wheel.
 
-On GitHub: *Actions > release extension > Run workflow* with *platform_zips* ticked builds the six zips as
+On GitHub, a version tag builds the six zips and attaches them to its release, next to the plain zip and
+`index.json`. By hand, *Actions > release extension > Run workflow* with *platform_zips* ticked builds them as
 artifacts, attaches them to a release when *release_tag* is given, and uploads them to the platform when
-*publish_extensions* is ticked.
+*publish_extensions* is ticked. The upload to the platform is only ever done by hand.
 
 ## Uploading
 

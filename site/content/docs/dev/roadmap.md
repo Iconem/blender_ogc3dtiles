@@ -5,6 +5,34 @@ description: "What is planned, and what is parked for later"
 
 What is done is in the [Changelog](/changelog). This page lists only what is not.
 
+## Next, in order
+
+Set on 12 December 2026. The binding comes first; what waits on other people is on the
+[Upstream](/dev/upstream) page.
+
+1. One pull request to calebbuffa/cesium-native-python with what the fork carries: the batch of bindings, the
+   release workflow, `BoxTileExcluder`, and the import name once it is settled.
+2. The bump of cesium-native to v0.67, as a second pull request.
+3. Performance work in the binding (below).
+4. Preloading, and keeping tiles while orbiting.
+5. Globe Navigation (beta): what is left below.
+6. Camera import from a STAC collection or a COLMAP file.
+
+## The binding (cesium-native-python)
+
+Our own work since we are collaborators of the repository, built and measured on the
+[fork](https://github.com/jo-chemla/cesium-native-python) first.
+
+- [ ] Requests on a pool of their own, as a C++ asset accessor, with a count of the loads under way. It
+  replaces the Python pool of [pull request 9](https://github.com/jo-chemla/blender_ogc3dtiles/pull/9); then
+  *Concurrent Requests* 64 by default, once tested on Google and Cesium ion.
+- [ ] Several finished tiles handed over under one hold of Python's lock: `Tileset.load_tiles` lets go of the
+  lock and takes it back for each `prepare_in_main_thread` today, 1.2 to 2.2 ms a tile
+  ([Performance](/dev/performance#round-10)). Taken once for all the hand-overs of a call instead.
+- [ ] The load threads' array work in C++, without Python's lock: positions, indices, UVs, normals, colours
+  and images of a whole model returned as numpy arrays in one call, in place of
+  `native_mesh.extract_mesh_payload`. Measured small today, about 2 ms a tile.
+
 ## Performance and loading
 
 - [ ] Preloading: a slightly wider field of view for the tile selection, so the tiles around the frame are
@@ -12,9 +40,6 @@ What is done is in the [Changelog](/changelog). This page lists only what is not
   started.
 - [ ] Keep tiles while orbiting, so that turning around a site does not unload and reload them. A switch
   exists in the code and is off: it costs 16 GB on an orbit until hidden tiles free their Blender images.
-- [ ] A binding call that hands over several finished tiles' arrays at once (C++ in cesium-native-python):
-  the main thread waits for Python's lock once per tile today, 1.2 to 2.2 ms each. The Python side of
-  batching is tried first; see [Performance](/dev/performance).
 
 ## Globe Navigation (beta)
 

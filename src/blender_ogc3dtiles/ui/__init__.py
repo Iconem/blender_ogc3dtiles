@@ -2026,6 +2026,8 @@ def stream_tick(context) -> bool:
     if _io.RENDER_NOW[0] and _io.render_visibility_pending():
         _io.flush_render_visibility()
     globe_nav.sync_origin(scene)                     # an origin moved by a search or the fields: the Globe follows
+    from .. import photo_cameras
+    photo_cameras.sync(scene)                        # and the photo cameras stay on the Earth
     changed = _sync_streams(scene, props, now)
     _update_view(scene, props)
     loaded = pending = visible = 0

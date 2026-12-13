@@ -28,7 +28,7 @@ if sys.version_info < (3, 11):
 # neither of which imports bpy.
 if "bpy" in sys.modules:
     import bpy  # noqa: F401
-    from . import addon_prefs, tileset, camera, io, materials, compositor, geometry_demos, tile_bounds, dataset_footprints, dataset_dots, ui, globe_nav, freeze, scatter, water
+    from . import addon_prefs, tileset, camera, io, materials, compositor, geometry_demos, tile_bounds, dataset_footprints, dataset_dots, ui, globe_nav, freeze, scatter, water, photo_cameras
 
     def register():
         addon_prefs.register()
@@ -46,8 +46,10 @@ if "bpy" in sys.modules:
         freeze.register()
         scatter.register()
         water.register()
+        photo_cameras.register()
 
     def unregister():
+        photo_cameras.unregister()
         water.unregister()
         scatter.unregister()
         freeze.unregister()

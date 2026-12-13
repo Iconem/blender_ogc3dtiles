@@ -21,7 +21,8 @@ Set on 12 December 2026. The binding comes first; what waits on other people is 
 3. Performance work in the binding (below).
 4. Preloading, and keeping tiles while orbiting.
 5. Globe Navigation (beta): what is left below.
-6. Camera import from a STAC collection or a COLMAP file.
+6. Camera import: a first version is in as [Photo Cameras (beta)](/features/beta#photo-cameras), from an Iconem
+   platform scene or a COLMAP model; what is left is under [Photo cameras](#photo-cameras) below.
 
 ## The binding (cesium-native-python)
 
@@ -57,10 +58,29 @@ What is left of each:
 - [ ] Not tried yet: Lock Camera to View, orthographic views, quad view, the Cycles viewport, trackpads,
   clip boxes and overlays after a re-anchor.
 
+## Photo cameras
+
+[Photo Cameras (beta)](/features/beta#photo-cameras) reads an Iconem platform scene and a COLMAP text model.
+Left to do:
+
+- [ ] Try the panel in a window: the buttons, the address dialog, the folder picker, the picture behind the
+  view. Tried without a window only.
+- [ ] A STAC reader. The platform's catalogue (`app.iconem.com/api/stac`, read 13 December 2026) cannot feed
+  it yet: a photo item of the `media` collection has a two-number point, a title and dates, with no asset.
+  A camera needs, per item: a height (a third coordinate), the picture as an asset, the lens (a vertical
+  field of view, the picture's size, the view offset) and the orientation. The platform's own API already
+  serves all of it as `camera_model` beside the scene's CRS, and that is what the add-on reads. STAC has no
+  settled extension for a full camera pose that we know of: `view` gives an azimuth and an off-nadir angle
+  only. Carrying `camera_model` and `proj:code` in the item's properties would be enough for this reader.
+- [ ] Scenes behind a login (your own projects), through the add-on's key fields.
+- [ ] Other CRS than the UTM zones of WGS 84, and heights above the geoid.
+- [ ] COLMAP binary models (`.bin`), and lens distortion.
+- [ ] The picture projected onto the tiles from its camera, not only shown behind the view.
+
 ## Features parked for later
 
-- [ ] Camera import from a STAC collection or a COLMAP file: oriented photographs placed as cameras in the
-  georeferenced scene, over a tileset. Noted on 5 December 2026 as important.
+- [x] Camera import: oriented photographs placed as cameras in the georeferenced scene, over a tileset. Noted
+  on 5 December 2026 as important; a first version on 13 December 2026, see [Photo cameras](#photo-cameras).
 - [ ] An image from a URL template with deformable UVs, to warp onto any mesh, instead of an Image Plane.
 - [ ] Voxel tiles on the tile pool. No need yet.
 - [ ] Point clouds drawn by the add-on's own GPU calls in the viewport, outside EEVEE and Cycles, as the

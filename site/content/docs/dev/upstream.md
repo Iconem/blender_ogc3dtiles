@@ -22,7 +22,7 @@ closes, move it to [Merged or closed](#merged-or-closed) and drop the workaround
 Needs the docs name as upstream work, with no issue or pull request of their own yet.
 
 <details open>
-<summary>4 requests</summary>
+<summary>8 requests</summary>
 
 | Request | To | Status | Our workaround |
 |---|---|---|---|
@@ -30,6 +30,10 @@ Needs the docs name as upstream work, with no issue or pull request of their own
 | **The two branches proposed on issue 2**: [`batch/bindings`](https://github.com/jo-chemla/cesium-native-python/tree/batch/bindings) (callbacks that take Python's lock safely, `CachingAssetAccessor(accessor, cache)`, a default certificate bundle on Linux, a docstring on `ViewState`, a minimal preparer example, tests) and [`ci/release-partial`](https://github.com/jo-chemla/cesium-native-python/tree/ci/release-partial) (a build and the tests on pull requests, the `macos-15` runner, a release that keeps the wheels that built when a runner is lost) | calebbuffa/cesium-native-python, one or two pull requests, proposed in [a comment on issue 2](https://github.com/calebbuffa/cesium-native-python/issues/2#issuecomment-6860018015) | Built and tested on the fork since 2026-11-13. The maintainer answered on 2026-12-10: one pull request for all of it, and we were made collaborators of the repository. [Our answer](#answer-to-the-maintainer-on-issue-2-one-pull-request-the-import-name-b3) is drafted. The pull request is prepared on the fork branch [`pr/batch`](https://github.com/jo-chemla/cesium-native-python/tree/pr/batch) (2026-12-13, tests and Windows wheels pass there), [its description is drafted](#pull-request-to-cesium-native-python-the-batch-the-release-workflow-boxtileexcluder-the-rename), and it is not opened | The `certifi` bundle passed to curl, a lock file next to the cache, our own preparer; wheels are released from the fork |
 | **`BoxTileExcluder`**: a tile excluder for oriented boxes in C++, next to `RasterizedPolygonsTileExcluder` | calebbuffa/cesium-native-python, a pull request; the same class is asked of cesium-native in [#1486](https://github.com/CesiumGS/cesium-native/issues/1486) | Written and built on the fork branch [`feat/box-tile-excluder`](https://github.com/jo-chemla/cesium-native-python/tree/feat/box-tile-excluder) on 2026-12-02. Proposed on issue 2 in [the batch update of 2026-12-10](https://github.com/calebbuffa/cesium-native-python/issues/2#issuecomment-7597759303), with [its numbers on #1486](https://github.com/CesiumGS/cesium-native/issues/1486#issuecomment-7593228774) the same day. Accepted: it joins the one pull request, and is in [`pr/batch`](https://github.com/jo-chemla/cesium-native-python/tree/pr/batch) | The excluder in Python, which takes Python's lock once per tile visited: over Rome a selection takes 54 to 61 ms in a *cut* mode, against 4 ms with the class ([Performance](/dev/performance#clip-boxes-tested-by-the-binding)) |
 | **A request pool and the hand-overs under one hold of the GIL**: `ThreadPoolAssetAccessor(accessor, max_threads)`, the wrapped accessor's requests on threads of their own with a count of those under way, and `Tileset.load_tiles(keep_gil=True)` | calebbuffa/cesium-native-python, a pull request after the batch and the bump | Written, tested and measured on the fork branches [`perf/request-pool`](https://github.com/jo-chemla/cesium-native-python/tree/perf/request-pool) and [`perf/load-tiles-keep-gil`](https://github.com/jo-chemla/cesium-native-python/tree/perf/load-tiles-keep-gil) on 2026-12-13 ([Performance](/dev/performance#round-11-the-bindings-request-pool-one-hold-of-the-lock-a-wider-frame)). No description drafted yet | The add-on's own turn of the main thread; Ben Dyson's accessor in Python, off |
+| **Subtree JSON: `data:` buffers go to the asset accessor**: `SubtreeFileReader::loadJson` resolves every buffer `uri` against the subtree's address and requests it, a `data:` URI included, which curl refuses. `GltfReader` decodes them itself. Still so in v0.67.0 | CesiumGS/cesium-native, a new issue | [Drafted](#subtree-json-data-buffers-are-requested-through-the-asset-accessor) on 2026-12-13, not posted | The add-on answers `data:` requests itself (`asset_fixes.decode_data_uri`) |
+| **Subtree JSON: `contentAvailability` as one object is read as "no content"**: the form of the `3DTILES_implicit_tiling` extension, which CesiumJS wraps into an array. With it, GeoTOP Delft loads no tile, in v0.59 and in v0.67 (tried 2026-12-13) | CesiumGS/cesium-native, a new issue | [Drafted](#subtree-json-contentavailability-as-one-object-is-read-as-no-content) on 2026-12-13, not posted | The add-on wraps the object into an array (`asset_fixes.complete_subtree_json`) |
+| **A tile with `contents` loads nothing**: `TilesetJsonLoader` reads `content` only, so a 3D Tiles 1.1 tile with several contents is empty. CesiumJS's `MultipleContents` sample shows no tile, in v0.59 and in v0.67 (tried 2026-12-13) | CesiumGS/cesium-native, a new issue | [Drafted](#a-tile-with-contents-loads-nothing) on 2026-12-13, not posted | None |
+| **`AssetRequest.response` does not keep its request alive**: `future.wait().response` on a temporary request reads freed memory, a segmentation fault on Linux | calebbuffa/cesium-native-python: a commit to add to the first pull request, or a pull request of its own | Fixed with a test on the fork branch [`fix/response-keep-alive`](https://github.com/jo-chemla/cesium-native-python/tree/fix/response-keep-alive), one commit on top of `pr/batch` (2026-12-13); also in `perf/combined` | The add-on keeps the request in a variable |
 
 </details>
 
@@ -153,6 +157,67 @@ The bump of [#8](https://github.com/calebbuffa/cesium-native-python/issues/8), s
 - [blender_ogc3dtiles](https://github.com/Iconem/blender_ogc3dtiles) streams on it unchanged: Google 3D Tiles, a photomesh, Cesium World Terrain, `pnts` with Draco, voxels, `i3dm`, SPZ splats. Same tiles and the same vertices as on v0.59, in the same time; splat colours differ by 0.3 % (the SPZ default above).
 
 **CI**: the vcpkg baseline changes, so the first run rebuilds every port (1 to 3 h per system).
+
+*Drafted with the help of Claude.*
+````
+
+</details>
+
+### Subtree JSON: `data:` buffers are requested through the asset accessor
+
+<details open>
+<summary>Draft</summary>
+
+A new issue on [CesiumGS/cesium-native](https://github.com/CesiumGS/cesium-native/issues/new). Checked in the source of v0.67.0 and tried on a v0.67.0 build on 2026-12-13.
+
+Title: **Subtree JSON: a buffer with a `data:` URI is requested through the asset accessor**
+
+````md
+- `SubtreeFileReader::loadJson` resolves every buffer `uri` against the subtree's URL and requests it from the `IAssetAccessor` ([SubtreeFileReader.cpp#L317-L331](https://github.com/CesiumGS/cesium-native/blob/v0.67.0/CesiumTilesetJsonReader/src/SubtreeFileReader.cpp#L317-L331)), a `data:` URI included.
+- `CurlAssetAccessor` then fails with "URL using bad/illegal format", the subtree has no availability, and no tile of the tileset loads.
+- `GltfReader` decodes `data:` URIs before it asks for external data ([decodeDataUrls.cpp](https://github.com/CesiumGS/cesium-native/blob/v0.67.0/CesiumGltfReader/src/decodeDataUrls.cpp)); the subtree reader could do the same.
+- CesiumJS loads these subtrees: its buffer requests go through `fetch`, which reads `data:` URIs.
+
+**Where it shows:** subtree JSON written by converters that inline small availability buffers as base64. In [iconem/blender_ogc3dtiles](https://github.com/Iconem/blender_ogc3dtiles), through [calebbuffa/cesium-native-python](https://github.com/calebbuffa/cesium-native-python), we answer `data:` requests in a wrapper around the asset accessor.
+
+*Drafted with the help of Claude.*
+````
+
+</details>
+
+### Subtree JSON: `contentAvailability` as one object is read as "no content"
+
+<details open>
+<summary>Draft</summary>
+
+A new issue on [CesiumGS/cesium-native](https://github.com/CesiumGS/cesium-native/issues/new). Tried on v0.59.0 and v0.67.0 builds on 2026-12-13: no tile with the object, the whole tileset once the object is wrapped into an array.
+
+Title: **Subtree JSON: `contentAvailability` written as one object loads no content**
+
+````md
+- The `3DTILES_implicit_tiling` extension wrote a subtree's `contentAvailability` as one object; 3D Tiles 1.1 made it an array.
+- With the object form, cesium-native reads no content availability and no tile of the tileset loads, without an error. Example: [GeoTOP Delft voxels](https://bedrock.engineer/geotop-voxels/geotop_delft_10x/tileset.json).
+- CesiumJS accepts both and wraps the object into an array ([ImplicitSubtree.js#L589-L594](https://github.com/CesiumGS/cesium/blob/1.148.1/packages/engine/Source/Scene/ImplicitSubtree.js#L589-L594)).
+- A possible fix: the same wrap when the subtree JSON is read, or at least a warning that the property was dropped.
+
+*Drafted with the help of Claude.*
+````
+
+</details>
+
+### A tile with `contents` loads nothing
+
+<details open>
+<summary>Draft</summary>
+
+A new issue on [CesiumGS/cesium-native](https://github.com/CesiumGS/cesium-native/issues/new). Checked in the source of v0.67.0 and tried on v0.59.0 and v0.67.0 builds on 2026-12-13. Search the tracker once more before posting: no open issue was found on 2026-12-13.
+
+Title: **A tile with `contents` (3D Tiles 1.1, several contents) loads nothing**
+
+````md
+- `TilesetJsonLoader` reads a tile's `content` only ([TilesetJsonLoader.cpp#L426-L440](https://github.com/CesiumGS/cesium-native/blob/v0.67.0/Cesium3DTilesSelection/src/TilesetJsonLoader.cpp#L426-L440)). A tile that has `contents`, the 3D Tiles 1.1 form for several contents, is treated as a tile without content.
+- On CesiumJS's [`MultipleContents` sample](https://github.com/CesiumGS/cesium/tree/1.148.1/Specs/Data/Cesium3DTiles/MultipleContents/MultipleContents) (`tileset_1.1.json`: one tile, two contents) nothing is rendered.
+- Is this planned? Loading the first content, or each content as a tile of its own under the tile, would already show such tilesets.
 
 *Drafted with the help of Claude.*
 ````

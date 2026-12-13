@@ -125,6 +125,42 @@ Limits, for now:
 - Datasets moved by hand through their own Empty in a tileset of tilesets need a Stop and Start to redraw
   the image. *Match Height to Terrain* redraws it itself.
 
+## Photo cameras
+
+*Photo Cameras (beta)*, a closed panel of the *3D Tiles* tab: the photos of a photogrammetry project, each as
+a Blender camera where it was taken, over the tilesets of the same place.
+
+- **From an Iconem Scene**: paste the address the browser shows on a scene of a public project of
+  [app.iconem.com](https://app.iconem.com) (`…/project/public/<id>/scene/<id>`). Each photo that has a pose
+  becomes a camera with the photo's field of view and lens shift. *Photos at most* (200 by default) spreads
+  the choice evenly over the scene's photos: a scene can hold tens of thousands.
+- **From a COLMAP Model**: a folder with `cameras.txt` and `images.txt`. With an *EPSG code* the model is on
+  the Earth; without one it lands at the Blender origin in its own frame, under one Empty to move by hand. An
+  Iconem export's `shift.txt` is read.
+- **Look Through Photo**: the active photo camera becomes the scene camera, the render takes the picture's
+  proportions (its longer side at 2,048 pixels at most), and the picture is shown behind the view at half
+  opacity. The picture is fetched then, into the add-on's cache folder.
+
+The cameras sit in a collection `Photos · <scene>`, under one Empty parented to the Globe: they follow Globe
+Navigation and a re-anchor, and stay on the Earth when the scene origin moves. When nothing is placed yet, the
+scene origin goes to the first photo. The collection can be chosen under *View source > Cameras of a
+collection*: the tiles the photos see are streamed, each photo at the render's size.
+
+Limits:
+
+- Only UTM zones of WGS 84 (EPSG 326xx and 327xx), which every public Iconem scene uses. Heights are taken as
+  ellipsoid heights, like the tilesets streamed from the same scenes.
+- Public and shared scenes only: a scene of your own projects needs a login, which is not read.
+- Lens distortion is not kept (COLMAP's radial terms are dropped).
+- The platform's STAC catalogue (`/api/stac`) is not the source: its photo items carry a longitude and a
+  latitude only, no height, orientation, lens or picture ([what it would need](/dev/roadmap#photo-cameras)).
+- Tried without a window only, on Blender 5.3: the panel's buttons were not clicked.
+
+Checked on the public *Apollonia* scene (15 of its 16 photos have a pose): the point cloud of the site,
+streamed through the photo camera of a 1960s picture of the colonnade and drawn through that camera, puts
+every column on its column in the picture. A COLMAP model written the way the platform exports one lands its
+cameras within 0.05 mm of the platform's.
+
 ## Preferences
 
 Off by default, under *Preferences > Add-ons > OGC 3D Tiles > Beta features*:

@@ -86,15 +86,39 @@ without a window:
 - **Splat colours**: v0.67 no longer converts SPZ colours to float; the add-on reads the integers it now
   gets, and the result differs by 0.3 %. `spz_decoder_options.force_float_accessors` gives the old values
   back; not set.
-- **3D BAG buildings** could not be compared: its view was not complete when counted, and the count varied
-  from run to run with both wheels (126 to 176 tiles).
-- **Workarounds**: `data:` URIs still fail in `CurlAssetAccessor` (tried: "URL using bad/illegal format"),
-  so that one stays. Subtree JSON without `byteLength` and content-less tiles were not retried, for want of
-  a tileset that has them at hand: both stay.
-- **Unblocked, not used yet**: `get_color_accessor_view`, the SPZ and primitive-mode options. A tile with
-  several `contents` still loads only its `content` in cesium-native's loader. `VEC3` table columns, a
-  `GltfModifier` with overlays and 3D Tiles 2.0 were not tried.
-- **Not tried**: raster overlays, clipping, metadata tables, macOS and Linux wheels, a window.
+- **Workarounds**: none can go. Each was switched off in turn on both wheels (13 December 2026), on small
+  tilesets made for it from CesiumJS's `ImplicitTilesetWithJsonSubtree` sample and on GeoTOP Delft: a subtree
+  buffer given as a `data:` URI, `contentAvailability` written as one object, and a buffer without
+  `byteLength` each load no tile in v0.59 and in v0.67, and all five tiles with the workaround. The first two
+  are drafted as cesium-native issues ([Upstream](/dev/upstream#drafts-not-posted-yet)); a missing
+  `byteLength` is the writer's fault. Content-less tiles are by design and were not retried.
+- **Unblocked, not used yet**: `get_color_accessor_view`, the SPZ and primitive-mode options: the add-on
+  already reads colours, strips, fans and quantized positions itself, so they would replace code, not add a
+  feature. `VEC3` table columns, a `GltfModifier` with overlays and 3D Tiles 2.0 were not tried.
+
+A second pass on 13 December 2026, each case on both wheels, compared by what was built for the tiles shown
+(vertices, faces, every attribute's mean and range, image sizes and mean colour):
+
+| Case | Result on both wheels |
+|---|---|
+| CesiumJS samples: `b3dm` with a batch table, `cmpt`, a five-tile tileset, `pnts` with colours, a batch-table hierarchy, an implicit quadtree with binary and with JSON subtrees, `EXT_structural_metadata`, a voxel box, `i3dm` | the same tiles, every attribute equal |
+| GeoTOP Delft voxels (subtree fix needed) | 1 tile, 241,152 vertices, equal |
+| 3D BAG buildings from 150 m, metadata attributes | equal |
+| Strasbourg photomesh from 400 m | 44 tiles shown, 1,150,705 vertices, equal; cesium-native's own counts equal too (122 tiles visited, 54 culled, 176 loaded, 664,527,124 bytes) |
+| The same with an overlay: IGN WMTS, IGN WMS, OpenStreetMap (URL template), Natural Earth (TMS) | 44 tiles, each with its overlay image, the same mean colour per overlay |
+| Cesium World Terrain with Esri imagery | 80 tiles, 37,509 vertices, equal |
+| Strasbourg with a clip box, *keep* and *cut* | 21 and 36 tiles shown, equal |
+| CesiumJS `MultipleContents` sample | no tile on either wheel: a tile with `contents` loads nothing ([drafted](/dev/upstream#a-tile-with-contents-loads-nothing)) |
+
+- **What v0.67 brings the add-on today**: nothing to see, and nothing lost. Under the hood: the fixes for
+  out-of-bounds writes in the Draco, meshopt, JPEG and `KHR_mesh_quantization` decoders, a rare hang of
+  `waitInMainThread` fixed, a crash on a `cmpt` that fails to convert fixed, relative paths in `i3dm` fixed.
+- **What it opens**, none of it bound or used yet: a region of tiles at a fixed level of detail and culling
+  volumes on `ViewState` (v0.64, for baking an area and for cameras that are not a pinhole), a function per
+  tile for its error (v0.65) and for whether to show it (v0.67), vector tiles and GeoJSON points as overlays
+  (v0.61, v0.63), GeoJSON tile content (v0.60), glTF 2.1 and 3D Tiles 2.0 (v0.66, v0.67).
+- **Not tried**: timings with overlays (the IGN servers took 136 to 263 s for one view, on both wheels),
+  macOS and Linux wheels, a window.
 
 What was planned to recheck, as written before the bump:
 

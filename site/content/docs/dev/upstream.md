@@ -116,6 +116,49 @@ The batch of [#2](https://github.com/calebbuffa/cesium-native-python/issues/2#is
 
 </details>
 
+### Pull request to cesium-native-python: cesium-native v0.67
+
+<details open>
+<summary>Draft</summary>
+
+A second pull request on [calebbuffa/cesium-native-python](https://github.com/calebbuffa/cesium-native-python), from the fork branch [`pr/bump-v0.67`](https://github.com/jo-chemla/cesium-native-python/tree/pr/bump-v0.67), stacked on [`pr/batch`](https://github.com/jo-chemla/cesium-native-python/tree/pr/batch): to open once the first one is merged, or against it. Prepared 2026-12-13, **not opened**. Wheels build on the three systems on the fork ([run](https://github.com/jo-chemla/cesium-native-python/actions/runs/49092616497)); the tests ran on the Windows CPython 3.13 wheel (24 passed, 2 for Linux skipped), not yet on Linux or macOS, where a pull request will run them. The add-on was run on that wheel without a change, see [what was rechecked](/dev/cesium-native#after-the-bump-what-was-rechecked-in-the-add-on).
+
+Title: **Bump cesium-native from v0.59 to v0.67**
+
+````md
+The bump of [#8](https://github.com/calebbuffa/cesium-native-python/issues/8), straight to v0.67.0 as agreed, on top of the batch PR. Four commits: the submodule, the CMake library lists, the bindings and stubs, the tests.
+
+**Why**: the out-of-bounds fixes of the Draco and meshopt decoders (v0.65, v0.66), and the `ViewState` changes of v0.64 and v0.65.
+
+**What changes for Python**
+- Removed: `cesium.gltf.ExtKhrGaussianSplattingHintsValue` (gone from cesium-native).
+- SPZ: colours are no longer converted to float by default. `spz_decoder_options.force_float_accessors = True` on `TilesetContentOptions` or `GltfReaderOptions` gives the old behaviour. The default is left as cesium-native has it.
+- `SubtreeAvailability.subtree()` returns a copy (or `None`); `create_empty` raises on failure; `content_id` must be 0.
+
+**Kept as it was**, with a shim where the C++ moved or changed:
+- `register_all_tile_content_types()` (`register_all_converter_types()` is the new name).
+- `Tileset.for_each_tile` / `for_each_content` callbacks, without the new `refine` argument.
+- `get_position_accessor_view` / `get_normal_accessor_view` return float32 `(N, 3)`, now for quantized accessors too.
+- Module and class locations: `cesium.gltf.ImageAsset`, `Ktx2TranscodeTargets`, `cesium.tiles.selection.BoundingVolume`, `cesium.raster_overlays.GeoJsonDocumentRasterOverlay`.
+
+**New**
+- `SpzDecoderOptions`, `MeshPrimitiveModeOptions`, and their options on `GltfReaderOptions` and `TilesetContentOptions`.
+- `cesium.gltf.get_color_accessor_view(model, primitive, color_set_index=0)`.
+- `SubtreeAvailability.from_gltf(...)` and `.model()`.
+
+**Not bound yet**: `Tile.group`, the `ViewState` measure and visibility delegates, `VectorTilesRasterOverlay`, bounding volume intersection tests, `FileFormat`. A tile with several `contents` still loads only `content` in cesium-native's loader.
+
+**Checked**
+- Wheels build on Linux, Windows and macOS ([run](https://github.com/jo-chemla/cesium-native-python/actions/runs/49092616497)); pytest on the Windows cp313 wheel.
+- [blender_ogc3dtiles](https://github.com/Iconem/blender_ogc3dtiles) streams on it unchanged: Google 3D Tiles, a photomesh, Cesium World Terrain, `pnts` with Draco, voxels, `i3dm`, SPZ splats. Same tiles and the same vertices as on v0.59, in the same time; splat colours differ by 0.3 % (the SPZ default above).
+
+**CI**: the vcpkg baseline changes, so the first run rebuilds every port (1 to 3 h per system).
+
+*Drafted with the help of Claude.*
+````
+
+</details>
+
 ### A composite's `RTC_CENTER` moves its other inner tiles
 
 <details open>
@@ -298,7 +341,7 @@ I'll close it, with thanks for the work that went into it!
 | Request | To | Status |
 |---|---|---|
 | A first release and a PyPI package, so that the add-on installs the wheel from upstream and not from our fork; design choices on the parked items (Python's lock in the load-thread callback, the SQLite cache shared by two processes, geometric error on `TileLoadResult`, cache options, properties against methods). Opened to ask for Python 3.13 wheels, it became the thread of the Blender integration's feedback | [calebbuffa/cesium-native-python#2](https://github.com/calebbuffa/cesium-native-python/issues/2), issue | Opened 2026-06-08. Four pull requests merged from it; [The batch update of 2026-12-10](https://github.com/calebbuffa/cesium-native-python/issues/2#issuecomment-7597759303) was answered the same day: one pull request, the bump may go to v0.67, and a question on the import name (`cesna` instead of `cesium`). We were made collaborators |
-| Bump the vendored cesium-native from v0.59 to v0.66, in two steps. It brings the memory-safety fixes of the Draco and meshopt decoders, tiles with several contents, `VEC3` metadata columns and the view states a panorama would use ([what to recheck after the bump](/dev/cesium-native#after-the-bump-what-to-recheck-in-the-add-on)) | [calebbuffa/cesium-native-python#8](https://github.com/calebbuffa/cesium-native-python/issues/8), issue | Opened 2026-11-11. Answered on 2026-12-10, here and on issue 2: go ahead, straight to the latest version |
+| Bump the vendored cesium-native from v0.59 to v0.66, in two steps. It brings the memory-safety fixes of the Draco and meshopt decoders, tiles with several contents, `VEC3` metadata columns and the view states a panorama would use ([what to recheck after the bump](/dev/cesium-native#after-the-bump-what-was-rechecked-in-the-add-on)) | [calebbuffa/cesium-native-python#8](https://github.com/calebbuffa/cesium-native-python/issues/8), issue | Opened 2026-11-11. Answered on 2026-12-10, here and on issue 2: go ahead, straight to the latest version. Ported to v0.67 on the fork branch [`pr/bump-v0.67`](https://github.com/jo-chemla/cesium-native-python/tree/pr/bump-v0.67) on 2026-12-13, [its pull request is drafted](#pull-request-to-cesium-native-python-cesium-native-v067), not opened |
 | Cut tile geometry by a box or a polygon with a clipping `GltfModifier`, and leave out the tiles of a box with a tile excluder in C++. The add-on clips in its materials and tests boxes from Python ([Clipping](/features/clipping)) | [CesiumGS/cesium-native#1486](https://github.com/CesiumGS/cesium-native/issues/1486), issue | Opened 2026-11-02. Cesium agreed it belongs in cesium-native; [our reply of 2026-11-10](https://github.com/CesiumGS/cesium-native/issues/1486#issuecomment-6769509999) lists cuts that need no mesh boolean library; [numbers for the box excluder](https://github.com/CesiumGS/cesium-native/issues/1486#issuecomment-7593228774) added on 2026-12-10 |
 | A `ViewState` that takes an eye position, a culling volume and a function computing each tile's error, for panoramic, fisheye and other cameras that are not a pinhole. The add-on selects for six 90° views of a cube meanwhile ([Non-perspective cameras](/dev/cesium-native#non-perspective-cameras-orthographic-panoramic)) | [CesiumGS/cesium-native#1501](https://github.com/CesiumGS/cesium-native/issues/1501), issue | Opened 2026-11-14. No answer yet |
 | Let an application choose the tile load order: a comparison function, or a choice between a few built-in orders, on `TilesetOptions`. The order is fixed today: a group, then the angle to the view direction times the distance ([Which tiles load, and in which order](/dev/cesium-native#which-tiles-load-and-in-which-order)). The add-on only sets the options around it (`forbid_holes` on, `preload_siblings` off) | [CesiumGS/cesium-native#1524](https://github.com/CesiumGS/cesium-native/issues/1524), issue | Opened 2026-12-11. No answer yet |

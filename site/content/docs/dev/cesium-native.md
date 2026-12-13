@@ -65,7 +65,39 @@ and accessor API changes touch most of the binding); v0.64 / v0.65 are the
 ones the add-on would use first.  Source:
 [cesium-native CHANGES.md](https://github.com/CesiumGS/cesium-native/blob/main/CHANGES.md).
 
-### After the bump: what to recheck in the add-on
+### After the bump: what was rechecked in the add-on
+
+The binding is ported to v0.67.0 on the fork branch
+[`pr/bump-v0.67`](https://github.com/jo-chemla/cesium-native-python/tree/pr/bump-v0.67) (13 December 2026, not
+merged, no released wheel). The add-on of that day runs on its Windows wheel without a change, Blender 5.3
+without a window:
+
+| | v0.59 | v0.67 |
+|---|---|---|
+| Google 3D Tiles, Rome, three views, 5 runs each, alternated | 1,571 tiles, 23.7 s (22.7 to 25.8) | 1,571 tiles, 25.4 s (23.5 to 30.5) |
+| Strasbourg photomesh, three views | 269 tiles, 41.6 s (41.4 to 42.5) | 269 tiles, 41.0 s (40.7 to 42.0) |
+| Cesium World Terrain, two views | 338 tiles, 3.3 s (3.2 to 5.0) | 338 tiles, 4.3 s (3.3 to 5.7) |
+| Tokyo Chiyoda, `pnts` with Draco | 29 tiles, 719,025 points | the same, every attribute equal |
+| GeoTOP Amsterdam voxels | 73 tiles, 3.6 M faces | the same, every attribute equal |
+| Dublin LiDAR (COPC through 3dtiled) | 11 tiles, 547,994 points | the same, every attribute equal |
+| Instanced boxes, `i3dm` | 1 tile | the same |
+| Tower Gaussian splats (SPZ) | 286,868 splats | the same but the colour: its mean is 0.5999 against 0.6014 |
+
+- **Splat colours**: v0.67 no longer converts SPZ colours to float; the add-on reads the integers it now
+  gets, and the result differs by 0.3 %. `spz_decoder_options.force_float_accessors` gives the old values
+  back; not set.
+- **3D BAG buildings** could not be compared: its view was not complete when counted, and the count varied
+  from run to run with both wheels (126 to 176 tiles).
+- **Workarounds**: `data:` URIs still fail in `CurlAssetAccessor` (tried: "URL using bad/illegal format"),
+  so that one stays. Subtree JSON without `byteLength` and content-less tiles were not retried, for want of
+  a tileset that has them at hand: both stay.
+- **Unblocked, not used yet**: `get_color_accessor_view`, the SPZ and primitive-mode options. A tile with
+  several `contents` still loads only its `content` in cesium-native's loader. `VEC3` table columns, a
+  `GltfModifier` with overlays and 3D Tiles 2.0 were not tried.
+- **Not tried**: raster overlays, clipping, metadata tables, macOS and Linux wheels, a window.
+
+What was planned to recheck, as written before the bump:
+
 
 The binding plans the bump in two steps, v0.61 then v0.66
 ([issue 8](https://github.com/calebbuffa/cesium-native-python/issues/8)). Once a wheel

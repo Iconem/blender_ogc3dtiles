@@ -16,6 +16,10 @@ main branch and not in a release zip yet.
 - **Preload Margin** (LOD / Streaming, 0 by default): the tile selection sees a wider and taller frame at
   the same detail, so the tiles around the frame are in before the view turns a little
   ([Performance](/dev/performance#preload-margin-a-wider-frame-for-the-selection)).
+- **cesium-native v0.67**: the binding is ported on a fork branch, and the add-on runs on its wheel without
+  a change: the same tiles in the same time on Google 3D Tiles, a photomesh, terrain, point clouds, voxels
+  and splats ([what was rechecked](/dev/cesium-native#after-the-bump-what-was-rechecked-in-the-add-on)). Not
+  in a released wheel yet.
 - **Ready for the binding's next wheels.** The add-on imports the binding as `cesium_native`, `cesna` or
   `cesium`, whichever the wheel has. When the wheel has them, requests run on the binding's own pool
   (`ThreadPoolAssetAccessor`) and the tiles of a step are handed over under one hold of Python's lock

@@ -11,8 +11,13 @@ Set on 12 December 2026. The binding comes first; what waits on other people is 
 [Upstream](/dev/upstream) page.
 
 1. One pull request to calebbuffa/cesium-native-python with what the fork carries: the batch of bindings, the
-   release workflow, `BoxTileExcluder`, and the import name once it is settled.
-2. The bump of cesium-native to v0.67, as a second pull request.
+   release workflow, `BoxTileExcluder`, and the import name once it is settled. Prepared on 13 December
+   2026 (fork branch `pr/batch`, the import name as one commit either way); to open, description on the
+   [Upstream](/dev/upstream#drafts-not-posted-yet) page.
+2. The bump of cesium-native to v0.67, as a second pull request. Ported and built on the fork branch
+   `pr/bump-v0.67`, the add-on runs on it unchanged
+   ([what was rechecked](/dev/cesium-native#after-the-bump-what-was-rechecked-in-the-add-on)); to open after
+   the first.
 3. Performance work in the binding (below).
 4. Preloading, and keeping tiles while orbiting.
 5. Globe Navigation (beta): what is left below.

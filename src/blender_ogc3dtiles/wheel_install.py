@@ -45,11 +45,10 @@ def found_after_install(target) -> tuple:
     if target and target not in sys.path:
         sys.path.append(target)
     importlib.invalidate_caches()
-    from .tileset.backend import forget_failed_cesium_import
+    from .tileset.backend import forget_failed_cesium_import, import_binding
     forget_failed_cesium_import()
     try:
-        importlib.import_module("cesium")
-        importlib.import_module("cesium.tiles.selection")
+        import_binding(("tiles.selection",))
         return True, ""
     except Exception as exc:     # noqa: BLE001
         import traceback

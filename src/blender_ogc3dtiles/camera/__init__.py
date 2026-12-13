@@ -185,6 +185,14 @@ class CesiumCameraAdapter:
                              viewport_width=face_px, viewport_height=face_px,
                              p11=1.0, p00=1.0, is_persp=True,
                              frustum_planes=None, signature=sig, faces=faces)
+        k = 1.0 + max(0.0, float(getattr(props, "preload_margin", 0.0) or 0.0)) / 100.0
+        if k > 1.0:
+            # Preload Margin: the selection sees a frame k times as wide and as tall, with as many pixels more,
+            # so a tile's screen-space error is what it was and the tiles around the frame load too
+            w, hpx = int(round(w * k)), int(round(hpx * k))
+            p11, p00 = p11 / k, p00 / k
+            shift = (shift[0] / k, shift[1] / k)
+            sig = sig + (("margin", round(k, 3)),)
         return ViewState(position=pos, direction=direction, up=up,
                          viewport_width=w, viewport_height=hpx,
                          p11=p11, p00=p00, is_persp=is_persp,

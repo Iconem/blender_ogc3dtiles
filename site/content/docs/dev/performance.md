@@ -2280,12 +2280,119 @@ streams, and worth trying on photomeshes; it needs the aggregate to pass `lean` 
 ### What is left
 
 - The hand-over still costs 1.5 to 2.3 ms a tile. Handing several tiles over in one call is the binding's
-  to do.
+  to do: done on a fork branch and measured in [round 11](#round-11-the-bindings-request-pool-one-hold-of-the-lock-a-wider-frame).
 - A load thread still spends 90 to 200 ms on a tile over Rome for a few milliseconds of work: the wait for
   Python's lock, which only fewer and larger numpy calls, or the same work in C++, would shorten.
 - Sharp edges of a mesh without normals, and the range of a number column (above). Sharp edges are now about
   half of a lean building tile's load time (3dtiled lean buildings, above): fewer numpy passes over the face
   normals would make warm streams cheaper on the load threads.
+
+## Round 11: the binding's request pool, one hold of the lock, a wider frame
+
+Measured on 13 December 2026, Blender 5.3.0 without a window, on a machine with nothing else running (20
+logical processors, the session locked). The add-on's own step (`ui.stream_tick`) for the scene camera, 30 ms
+of rest between two steps, the HTTP cache off, each view until it is complete. A wheel built from the fork
+branch [`perf/combined`](https://github.com/jo-chemla/cesium-native-python/tree/perf/combined) on
+cesium-native v0.59. One run at a time, the configurations alternated run after run; medians, with the
+smallest and the largest in brackets.
+
+### Requests on a pool in the binding, and Concurrent Requests at 64
+
+`ThreadPoolAssetAccessor` is the C++ version of
+[requests on threads of their own](#requests-on-threads-of-their-own): it calls the curl accessor with a task
+processor of its own, whose threads only wait on the network, and never takes Python's lock. It counts the
+requests under way, which the add-on reads (`native_backend.requests_in_flight()`).
+
+Time for all the views of a case to be complete:
+
+| | Default accessor, 20 | Pool, 20 | Default accessor, 64 | Pool, 64 |
+|---|---|---|---|---|
+| Requests in flight, at most | not counted (20 worker threads) | 20 | not counted | 64 |
+| Google 3D Tiles, Rome, 3,000 / 1,200 / 400 m at 1920 x 1080: 1,571 tiles, 7 runs | 24.0 s (22.6 to 25.1) | 25.5 s (23.4 to 26.6) | 23.1 s (21.9 to 23.9) | 32.5 s (29.8 to 34.4) |
+| The same at 3840 x 2160: 4,844 tiles, 5 runs | 61.7 s (59.9 to 63.7) | 62.5 s (60.7 to 67.8) | 61.3 s (60.4 to 64.8) | 63.6 s (61.3 to 72.6) |
+| Cesium World Terrain (ion), Chamonix, 4,000 then 30,000 m at 3840 x 2160: 338 tiles, 5 runs | 3.6 s (2.8 to 4.9) | 3.8 s (2.8 to 5.0) | 4.5 s (4.0 to 4.6) | 3.8 s (2.9 to 5.9) |
+| Strasbourg photomesh, 3,000 / 1,200 / 400 m: 269 tiles, 5 runs | 41.3 s (41.1 to 41.9) | 41.7 s (40.9 to 43.3) | 41.3 s (40.6 to 41.9) | 43.5 s (41.2 to 46.2) |
+| Rome at 1920 x 1080 with 4 worker threads, as a 4-core machine, 5 runs | 29.5 s (29.0 to 31.2) | 25.1 s (24.4 to 26.9) | not run | 32.2 s (27.1 to 33.8) |
+
+- **On 20 processors the pool changes nothing at 20 requests**: the default accessor already has 20 threads
+  to wait on.
+- **With 4 worker threads the pool fills Rome 15 % sooner** (25.1 s against 29.5, the ranges apart), and as
+  soon as 20 threads do: requests no longer wait for a thread that is decoding.
+- **Concurrent Requests at 64 is not faster on any of the three servers, and slower on Google** when the 64
+  are really in flight (32.5 s against 24.0, the ranges apart; 32.2 s with 4 workers). Without the pool the
+  setting at 64 changes little because no more than 20 requests are in flight whatever it says.
+- The 300 ms server of [the earlier measure](#requests-on-threads-of-their-own) is the case where 64 pays:
+  a server that is slow to answer and does not mind the load.
+
+So the default stays at 20, and the add-on uses the pool whenever the wheel has it: it costs nothing here and
+helps a machine with few cores. *Concurrent Requests* raised by hand is then what it says.
+
+Rome's fill is not bound by the step rate either: with 5 ms of rest between two steps instead of 30 it takes
+26.1 s (25.4 to 26.4). What it is bound by was not found in these runs.
+
+### The hand-over under one hold of Python's lock
+
+`Tileset.load_tiles(keep_gil=True)` on the branch keeps Python's lock from the first hand-over of a call to
+the last, instead of letting go and taking it back for each tile. It does in the binding what
+[the main thread's turn](#the-hand-over-the-main-threads-turn) does in the add-on. Rome at 1920 x 1080, 7
+runs of each of the four, alternated:
+
+| | Wait per tile handed over, all views | The three views complete after |
+|---|---|---|
+| Neither | 0.183 ms (0.180 to 0.193) | 22.9 s (22.4 to 26.4) |
+| One hold in the binding | 0.165 ms (0.155 to 0.178) | 23.7 s (22.6 to 25.8) |
+| The main thread's turn | 0.149 ms (0.144 to 0.161) | 23.4 s (22.8 to 27.8) |
+| Both (what the add-on does with this wheel) | 0.138 ms (0.133 to 0.148) | 23.8 s (21.8 to 25.2) |
+
+The wait is a tenth shorter with the hold, a quarter with both, and it is a seventh of a millisecond either
+way: 0.2 s of a 23 s fill. The views are complete as soon. On this quiet machine the wait without anything is
+ten times shorter than the 1.9 to 2.8 ms of [round 10](#round-10), which was measured beside two Blender
+windows in use: the lock is fought over when the processors are, and that is when either cure would show. Not
+measured again on a busy machine.
+
+### What the load threads spend in Python
+
+Each tile's preparation in a load thread (`prepare_in_load_thread`: the arrays, the textures' bytes), timed on
+the clock and in processor time of its thread (`native_backend.LOAD_PROFILE`):
+
+| First view of | Tiles | On the clock, per tile | Processor time, per tile |
+|---|---|---|---|
+| Rome at 3840 x 2160 | 3,326 | 11 ms | 3.2 ms |
+| Strasbourg photomesh | 115 | 5.0 ms | 4.3 ms |
+| Cesium World Terrain | 260 | 2.7 ms | 1.0 ms |
+
+Over Rome that is 10.5 s of processor time (9.6 to 10.6) in a view that takes 41 s, and 37 s on the clock
+(34.8 to 42.0): two thirds of a load thread's time on a tile is the wait for the lock. Doing the array work in
+C++ would give back at most those 3 ms a tile on threads that are not the limit: with 4 worker threads for all
+the decoding and all this Python, Rome fills as soon as with 20 (25.1 s against 24.0, above). **Not built: it
+would not fill a view sooner.**
+
+### Preload Margin: a wider frame for the selection
+
+*Preload Margin* (LOD / Streaming, 0 by default) gives the tile selection a frame that much wider and taller
+with as many pixels more, so the detail is the same and the tiles around the frame load too. Rome at 400 m,
+the camera tilted 60 degrees, turned by 3 degrees four times then by 10; two runs each:
+
+| Margin | First view complete after | Tiles shown then | Of a view's own tiles, there two steps after a turn of 3 degrees | ... of 10 degrees |
+|---|---|---|---|---|
+| 0 | 27.3 s (25.6 to 29.1) | 1,606 | 94 to 95 % | 86 % |
+| 10 % | 30.0 s (29.9 to 30.2) | 1,928 | 99 to 100 % | 91 % |
+| 20 % | 33.6 s (31.8 to 35.3) | 2,099 | 98 to 100 % | 93 % |
+| 40 % | 42.0 s (41.7 to 42.3) | 2,860 | 97 to 100 % | 84 % (69 to 100) |
+
+Without a margin a turn of 3 degrees already finds 95 % of its tiles, and the rest is in after 2 s. A margin
+of 10 % closes that gap for small turns at the price of a tenth more time and a fifth more tiles on the first
+view; a larger turn goes past any of these margins. It is a setting for a camera that pans slowly, and it
+stays at 0. Tiles ahead along a camera path are not built.
+
+### What is left
+
+- What Rome's fill is bound by on a quiet machine: not the requests in flight, not the step rate, not the
+  load threads.
+- The hold of the lock and the main thread's turn on a busy machine, where round 10 measured ten times the
+  wait.
+- Keeping tiles while orbiting: nothing new. Its first step, freeing a hidden tile's image in Blender, needs
+  a window that draws, and these runs had none.
 
 ## Tile materials from a template
 

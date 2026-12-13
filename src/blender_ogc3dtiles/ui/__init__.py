@@ -717,6 +717,8 @@ def _render_converge(scene, depsgraph):
         if "FINISHED" not in bpy.ops.ogc3dtiles.start_stream():
             print("[3DTiles] command-line render: streaming could not start, rendering as is")
             return
+    if _globe_unit_scale(scene):
+        bpy.context.view_layer.update()
     _camera.RENDER_CAMERA[0] = (cam, depsgraph)
     prev_source = props.view_source
     props.view_source = "CAMERA"
@@ -757,6 +759,7 @@ def _render_handoff_tick():
             return 0.1
         props = scene.ogc3dtiles
         if req["t0"] is None:
+            _globe_unit_scale(scene)
             if hold is None:
                 _state["render_hold"] = (scene.name, props.view_source)
             _state.pop("render_release", None)
@@ -778,6 +781,20 @@ def _render_handoff_tick():
         if req is not None:
             req["done"].set(); _state["render_req"] = None
         return 0.5
+
+
+def _globe_unit_scale(scene) -> bool:
+    """Globe Navigation left the Globe at another scale: back to 1:1 for the render (globe_nav), on the main
+    thread. True when the Globe moved."""
+    try:
+        from .. import globe_nav
+        text = globe_nav.unit_scale_for_render(scene)
+    except Exception as e:                           # noqa: BLE001 — a render never fails over this
+        print(f"[3DTiles] render: Globe scale not reset: {e}")
+        return False
+    if text:
+        print(f"[3DTiles] render: {text}")
+    return text.endswith("the picture is the same")
 
 
 def _render_release(*_args):
@@ -3765,6 +3782,7 @@ class OGC3D_PT_LodPanel(_OGC3DSidebar, Panel):
         col.label(text="Settings")
         col.prop(props, "max_screen_space_error", text="Max SSE (live)")
         col.prop(props, "max_concurrent_requests", text="Concurrent Requests")
+        col.prop(props, "preload_margin")
         col = layout.column(align=True)
         col.prop(props, "tile_bounds", text="Tile bounds")
         if props.tile_bounds != "OFF":
@@ -4171,6 +4189,7 @@ class OGC3D_OT_RenderConverged(Operator):
         from .. import render_report
         render_report.reset()
         _state["render_op"] = True                   # its per-frame renders keep the list (_render_begin)
+        _globe_unit_scale(scene)
         self._goto(scene, self._frames[0])
         self._timer = context.window_manager.event_timer_add(0.1, window=context.window)
         context.window_manager.modal_handler_add(self)

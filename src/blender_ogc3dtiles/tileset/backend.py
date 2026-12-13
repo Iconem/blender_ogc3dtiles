@@ -139,20 +139,49 @@ def host_crt_too_old() -> bool:
         return False
 
 
+# cesium-native-python's import name. The wheels released so far import as ``cesium``; the name is being changed
+# upstream (the distribution is cesium-native-python, the maintainer would rather not take a company's bare
+# name), so the add-on takes whichever the installed wheel has, the newer names first: an older wheel left in
+# site-packages beside a newer one then loses.
+BINDING_NAMES = ("cesium_native", "cesna", "cesium")
+_binding_name = [None]          # the name that imported, once one has
+
+
+def import_binding(submodules=()):
+    """The binding's top package under whichever import name the installed wheel has, with ``submodules``
+    (``"tiles.selection"``...) imported. Raises ModuleNotFoundError (its ``name`` in BINDING_NAMES) when no
+    wheel is installed, and whatever the import raised when one is there and does not load."""
+    import importlib  # noqa: PLC0415
+    missing = None
+    for name in ((_binding_name[0],) if _binding_name[0] else BINDING_NAMES):
+        try:
+            pkg = importlib.import_module(name)
+        except ModuleNotFoundError as exc:
+            if exc.name != name:
+                raise
+            missing = exc
+            continue
+        for sub in submodules:
+            importlib.import_module(name + "." + sub)
+        _binding_name[0] = name
+        return pkg
+    raise missing
+
+
 def probe_cesium() -> tuple:
     """(available, status_message) — importability plus the Windows runtime check."""
     if sys.version_info < (3, 11):
         return False, f"Python {sys.version_info.major}.{sys.version_info.minor} — needs 3.11+ (Blender 4.2+)"
     try:
-        import cesium  # noqa: F401, PLC0415
+        cesium = import_binding()
         if host_crt_too_old():
-            import cesium._native as _n  # noqa: PLC0415
+            _n = import_binding(("_native",))._native
             dyn = pyd_imports(getattr(_n, "__file__", ""))
             if dyn:
                 return False, ("this wheel needs the MSVC runtime " + ", ".join(dyn) +
                                " newer than the one Blender < 5.0 bundles (14.29): use a "
                                "static-CRT wheel or Blender 5.x")
-        import cesium.tiles.selection  # noqa: F401, PLC0415
+        import_binding(("tiles.selection",))
         ver = getattr(cesium, "__version__", "0.1.0")
         if CesiumNativeBackend is None:
             _retry_native_backend()
@@ -160,7 +189,7 @@ def probe_cesium() -> tuple:
             return False, f"cesium-native-python {ver} found but backend unavailable: {_native_import_error}"
         return True, f"cesium-native-python {ver} ✓"
     except ImportError as exc:
-        if isinstance(exc, ModuleNotFoundError) and exc.name == "cesium":
+        if isinstance(exc, ModuleNotFoundError) and exc.name in BINDING_NAMES:
             return False, ("Not installed: the wheel bundled with this extension is missing, reinstall the extension"
                            if is_packaged() else "Not installed: use 'Install cesium-native-python library' "
                            "(add-on preferences)")
@@ -176,9 +205,12 @@ def forget_failed_cesium_import() -> None:
     native module has loaded it stays: it registers its submodules (``cesium._native.tiles``...) in
     ``sys.modules`` and can't be loaded twice, so dropping them would break every later import."""
     import importlib  # noqa: PLC0415
-    if "cesium._native" not in sys.modules:
-        for k in [k for k in sys.modules if k == "cesium" or k.startswith("cesium.")]:
-            del sys.modules[k]
+    for name in BINDING_NAMES:
+        if name + "._native" not in sys.modules:
+            for k in [k for k in sys.modules if k == name or k.startswith(name + ".")]:
+                del sys.modules[k]
+    if not any(name + "._native" in sys.modules for name in BINDING_NAMES):
+        _binding_name[0] = None
     importlib.invalidate_caches()
 
 

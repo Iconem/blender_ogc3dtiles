@@ -22,13 +22,14 @@ closes, move it to [Merged or closed](#merged-or-closed) and drop the workaround
 Needs the docs name as upstream work, with no issue or pull request of their own yet.
 
 <details open>
-<summary>3 requests</summary>
+<summary>4 requests</summary>
 
 | Request | To | Status | Our workaround |
 |---|---|---|---|
 | **A composite's `RTC_CENTER` moves its other inner tiles**: in a `cmpt`, a b3dm's centre is kept model-wide by `Model::merge`, so a b3dm first shifts every later inner tile and a later b3dm loses its centre. On CesiumJS's `Composite` sample the instanced boxes stand 6,369 km above the buildings | CesiumGS/cesium-native, a new issue | [Drafted](#a-composites-rtc_center-moves-its-other-inner-tiles), not posted | None: composite tiles with a b3dm centre are rare |
-| **The two branches proposed on issue 2**: [`batch/bindings`](https://github.com/jo-chemla/cesium-native-python/tree/batch/bindings) (callbacks that take Python's lock safely, `CachingAssetAccessor(accessor, cache)`, a default certificate bundle on Linux, a docstring on `ViewState`, a minimal preparer example, tests) and [`ci/release-partial`](https://github.com/jo-chemla/cesium-native-python/tree/ci/release-partial) (a build and the tests on pull requests, the `macos-15` runner, a release that keeps the wheels that built when a runner is lost) | calebbuffa/cesium-native-python, one or two pull requests, proposed in [a comment on issue 2](https://github.com/calebbuffa/cesium-native-python/issues/2#issuecomment-6860018015) | Built and tested on the fork since 2026-11-13. The maintainer answered on 2026-12-10: one pull request for all of it, and we were made collaborators of the repository. [Our answer](#answer-to-the-maintainer-on-issue-2-one-pull-request-the-import-name-b3) is drafted; the pull request is to open | The `certifi` bundle passed to curl, a lock file next to the cache, our own preparer; wheels are released from the fork |
-| **`BoxTileExcluder`**: a tile excluder for oriented boxes in C++, next to `RasterizedPolygonsTileExcluder` | calebbuffa/cesium-native-python, a pull request; the same class is asked of cesium-native in [#1486](https://github.com/CesiumGS/cesium-native/issues/1486) | Written and built on the fork branch [`feat/box-tile-excluder`](https://github.com/jo-chemla/cesium-native-python/tree/feat/box-tile-excluder) on 2026-12-02. Proposed on issue 2 in [the batch update of 2026-12-10](https://github.com/calebbuffa/cesium-native-python/issues/2#issuecomment-7597759303), with [its numbers on #1486](https://github.com/CesiumGS/cesium-native/issues/1486#issuecomment-7593228774) the same day. Accepted: it joins the one pull request | The excluder in Python, which takes Python's lock once per tile visited: over Rome a selection takes 54 to 61 ms in a *cut* mode, against 4 ms with the class ([Performance](/dev/performance#clip-boxes-tested-by-the-binding)) |
+| **The two branches proposed on issue 2**: [`batch/bindings`](https://github.com/jo-chemla/cesium-native-python/tree/batch/bindings) (callbacks that take Python's lock safely, `CachingAssetAccessor(accessor, cache)`, a default certificate bundle on Linux, a docstring on `ViewState`, a minimal preparer example, tests) and [`ci/release-partial`](https://github.com/jo-chemla/cesium-native-python/tree/ci/release-partial) (a build and the tests on pull requests, the `macos-15` runner, a release that keeps the wheels that built when a runner is lost) | calebbuffa/cesium-native-python, one or two pull requests, proposed in [a comment on issue 2](https://github.com/calebbuffa/cesium-native-python/issues/2#issuecomment-6860018015) | Built and tested on the fork since 2026-11-13. The maintainer answered on 2026-12-10: one pull request for all of it, and we were made collaborators of the repository. [Our answer](#answer-to-the-maintainer-on-issue-2-one-pull-request-the-import-name-b3) is drafted. The pull request is prepared on the fork branch [`pr/batch`](https://github.com/jo-chemla/cesium-native-python/tree/pr/batch) (2026-12-13, tests and Windows wheels pass there), [its description is drafted](#pull-request-to-cesium-native-python-the-batch-the-release-workflow-boxtileexcluder-the-rename), and it is not opened | The `certifi` bundle passed to curl, a lock file next to the cache, our own preparer; wheels are released from the fork |
+| **`BoxTileExcluder`**: a tile excluder for oriented boxes in C++, next to `RasterizedPolygonsTileExcluder` | calebbuffa/cesium-native-python, a pull request; the same class is asked of cesium-native in [#1486](https://github.com/CesiumGS/cesium-native/issues/1486) | Written and built on the fork branch [`feat/box-tile-excluder`](https://github.com/jo-chemla/cesium-native-python/tree/feat/box-tile-excluder) on 2026-12-02. Proposed on issue 2 in [the batch update of 2026-12-10](https://github.com/calebbuffa/cesium-native-python/issues/2#issuecomment-7597759303), with [its numbers on #1486](https://github.com/CesiumGS/cesium-native/issues/1486#issuecomment-7593228774) the same day. Accepted: it joins the one pull request, and is in [`pr/batch`](https://github.com/jo-chemla/cesium-native-python/tree/pr/batch) | The excluder in Python, which takes Python's lock once per tile visited: over Rome a selection takes 54 to 61 ms in a *cut* mode, against 4 ms with the class ([Performance](/dev/performance#clip-boxes-tested-by-the-binding)) |
+| **A request pool and the hand-overs under one hold of the GIL**: `ThreadPoolAssetAccessor(accessor, max_threads)`, the wrapped accessor's requests on threads of their own with a count of those under way, and `Tileset.load_tiles(keep_gil=True)` | calebbuffa/cesium-native-python, a pull request after the batch and the bump | Written, tested and measured on the fork branches [`perf/request-pool`](https://github.com/jo-chemla/cesium-native-python/tree/perf/request-pool) and [`perf/load-tiles-keep-gil`](https://github.com/jo-chemla/cesium-native-python/tree/perf/load-tiles-keep-gil) on 2026-12-13 ([Performance](/dev/performance#round-11-the-bindings-request-pool-one-hold-of-the-lock-a-wider-frame)). No description drafted yet | The add-on's own turn of the main thread; Ben Dyson's accessor in Python, off |
 
 </details>
 
@@ -56,7 +57,7 @@ button). Each is removed from this page once it is posted, and its row, if it ha
 <details open>
 <summary>Draft</summary>
 
-A comment on [calebbuffa/cesium-native-python#2](https://github.com/calebbuffa/cesium-native-python/issues/2), answering [his comment of 2026-12-10](https://github.com/calebbuffa/cesium-native-python/issues/2#issuecomment-7597759303): one pull request, v0.67 welcome, a question on the import name (`cesna`) and one on B3. Drafted 2026-12-11. The opinion on the import name is a suggestion to check before posting.
+A comment on [calebbuffa/cesium-native-python#2](https://github.com/calebbuffa/cesium-native-python/issues/2), answering [his comment of 2026-12-10](https://github.com/calebbuffa/cesium-native-python/issues/2#issuecomment-7597759303): one pull request, v0.67 welcome, a question on the import name (`cesna`) and one on B3. Drafted 2026-12-11, the B3 part rewritten on 2026-12-13 with [that day's measures](/dev/performance#round-11-the-bindings-request-pool-one-hold-of-the-lock-a-wider-frame). The opinion on the import name is a suggestion to check before posting.
 
 ````md
 **One PR**: will do. `batch/bindings`, `ci/release-partial` and `feat/box-tile-excluder` go in together, with the package rename to `cesium-native-python`. The bump to v0.67 follows as a second PR once that CI is in, since it rebuilds every vcpkg port.
@@ -66,9 +67,49 @@ A comment on [calebbuffa/cesium-native-python#2](https://github.com/calebbuffa/c
 - `cesna` is short, but hard to guess from the package name and one letter away from Cessna.
 - I'd lean towards `cesium_native`: it matches `pip install cesium-native-python` and says what it wraps. Happy with either, your call, and I'll put it in the same PR.
 
-**B3**: still open, but small.
-- The mesh extraction (numpy, under Python's lock) runs in `prepare_in_load_thread`: about 2 ms per tile on a photomesh, and loading is bound by the network, so moving it to C++ would gain little today.
-- What costs more now is the main thread taking the lock once per finished tile: 1.9 ms a tile over Google's tiles of Rome. `Tileset.load_tiles` taking the lock once for all the hand-overs of a call would help more; I'll write that up separately.
+**B3**: measured again, and I'd close it.
+- The mesh extraction (numpy, under Python's lock) runs in `prepare_in_load_thread`: 3 ms of processor time per tile over Google's tiles of Rome, 4 ms on a photomesh. With 4 worker threads instead of 20, Rome fills as soon, so moving it to C++ would not fill a view sooner.
+- The main thread takes the lock once per finished tile in `Tileset.load_tiles`. I tried one hold for all the hand-overs of a call (`load_tiles(keep_gil=True)`, [branch](https://github.com/jo-chemla/cesium-native-python/tree/perf/load-tiles-keep-gil)): on a quiet machine the wait is 0.18 ms a tile and the hold takes a tenth off; it was 1.9 to 2.8 ms beside other busy processes. Small either way; I can propose it after the two PRs, with a request pool in C++ ([branch](https://github.com/jo-chemla/cesium-native-python/tree/perf/request-pool)).
+
+*Drafted with the help of Claude.*
+````
+
+</details>
+
+### Pull request to cesium-native-python: the batch, the release workflow, `BoxTileExcluder`, the rename
+
+<details open>
+<summary>Draft</summary>
+
+A pull request on [calebbuffa/cesium-native-python](https://github.com/calebbuffa/cesium-native-python/compare/main...jo-chemla:cesium-native-python:pr/batch), from the fork branch [`pr/batch`](https://github.com/jo-chemla/cesium-native-python/tree/pr/batch): the three branches cherry-picked onto upstream `4b55c1a` (no conflict), plus the rename of the distribution. Prepared 2026-12-13, **not opened**. On the fork its tests pass ([19 passed on Linux, CPython 3.12](https://github.com/jo-chemla/cesium-native-python/actions/runs/49081943792)) and its Windows wheels build ([run](https://github.com/jo-chemla/cesium-native-python/actions/runs/49081942610)).
+
+The import name is one commit on top, ready for either answer: [`pr/batch+import-cesium_native`](https://github.com/jo-chemla/cesium-native-python/tree/pr/batch%2Bimport-cesium_native) and [`pr/batch+import-cesna`](https://github.com/jo-chemla/cesium-native-python/tree/pr/batch%2Bimport-cesna), both green on the fork. Once it is settled, fast-forward `pr/batch` to the one chosen and replace the *Import name* line below. The add-on imports the binding under any of the three names (`cesium_native`, `cesna`, `cesium`), on main since 2026-12-13.
+
+Title: **Bindings batch, `BoxTileExcluder`, CI on pull requests, partial releases, package renamed to `cesium-native-python`**
+
+````md
+The batch of [#2](https://github.com/calebbuffa/cesium-native-python/issues/2#issuecomment-7597759303) as one PR, on top of `4b55c1a`. [iconem/blender_ogc3dtiles](https://github.com/Iconem/blender_ogc3dtiles) has been running on these branches since November.
+
+**Bindings**
+- `GilSafeCallable`: Python callables captured by cesium-native continuations (`run_in_worker_thread`, `run_in_main_thread`, `run_in_thread_pool`, the iTwin token refresh, the OAuth open-url callback) were destroyed on worker threads without the GIL.
+- `CachingAssetAccessor(accessor, cache)`: takes an existing `ICacheDatabase`, so `SqliteCache(path, max_items)` sets the item limit, or one cache backs several accessors.
+- `CurlAssetAccessor` on Linux: with no certificate set, `CURL_CA_BUNDLE` / `SSL_CERT_FILE`, else the first system bundle found. The default that #9 lacked.
+- `BoxTileExcluder`: an `ITileExcluder` for oriented boxes in C++, next to `RasterizedPolygonsTileExcluder`. A Python excluder takes the GIL once per tile visited: 54 to 61 ms per selection over Google's tiles of Rome, 4 ms with the class. Also asked of cesium-native in [CesiumGS/cesium-native#1486](https://github.com/CesiumGS/cesium-native/issues/1486).
+- `Node.ext_instance_features`: the classes were bound, the getter was missing.
+- A docstring on `ViewState(view_matrix, projection_matrix, viewport_size)` (the flipped Y row), and `examples/minimal_preparer.py`.
+
+**CI**
+- `ci.yml`: one Linux wheel and pytest on pull requests and pushes to main, about 20 min with the vcpkg cache.
+- `wheels.yml`: `macos-15` (GitHub retired `macos-14`); a release keeps the wheels that built when a runner is lost, and stays a pre-release until the set is complete.
+
+**Rename**
+- Distribution: `cesium-python` → `cesium-native-python` (pyproject, CMake project, README).
+- Import name: unchanged in this branch. It is one mechanical commit, ready both ways: [`cesium_native`](https://github.com/jo-chemla/cesium-native-python/tree/pr/batch%2Bimport-cesium_native) or [`cesna`](https://github.com/jo-chemla/cesium-native-python/tree/pr/batch%2Bimport-cesna). Tell me which and I push it here.
+
+**Checked**
+- 19 tests pass on Linux ([run](https://github.com/jo-chemla/cesium-native-python/actions/runs/49081943792)), wheels build on Windows ([run](https://github.com/jo-chemla/cesium-native-python/actions/runs/49081942610)).
+
+**Next**: the bump to cesium-native v0.67 as a second PR on top of this one.
 
 *Drafted with the help of Claude.*
 ````
@@ -213,7 +254,7 @@ Four pull requests by Ben Dyson on [jo-chemla/blender_ogc3dtiles](https://github
 
 | Pull request | State |
 |---|---|
-| [#9](https://github.com/jo-chemla/blender_ogc3dtiles/pull/9), requests on threads of their own and Concurrent Requests 64 | Not merged as Python: the pool is to be built in the binding (a C++ accessor), with his version as the reference. [Answered 2026-12-12](https://github.com/jo-chemla/blender_ogc3dtiles/pull/9#issuecomment-7652366525) |
+| [#9](https://github.com/jo-chemla/blender_ogc3dtiles/pull/9), requests on threads of their own and Concurrent Requests 64 | Not merged as Python: the pool is built in the binding (`ThreadPoolAssetAccessor`, a C++ accessor on the fork branch [`perf/request-pool`](https://github.com/jo-chemla/cesium-native-python/tree/perf/request-pool), 2026-12-13), with his version as the reference. *Concurrent Requests* stays at 20: 64 was not faster on Google, Cesium ion or a photomesh ([Performance](/dev/performance#requests-on-a-pool-in-the-binding-and-concurrent-requests-at-64)). [Answered 2026-12-12](https://github.com/jo-chemla/blender_ogc3dtiles/pull/9#issuecomment-7652366525) |
 | [#10](https://github.com/jo-chemla/blender_ogc3dtiles/pull/10), streaming progress in the viewport | Merged 2026-12-12, with a preference to turn it off and a fixed place as a fallback; in 0.6.12 |
 | [#11](https://github.com/jo-chemla/blender_ogc3dtiles/pull/11), BlenderGIS GeoScene | Parked: too complex for now. Reply drafted below, not posted |
 | [#12](https://github.com/jo-chemla/blender_ogc3dtiles/pull/12), sidebar reorganised | Not to be merged, nothing taken from it. Reply drafted below, not posted |

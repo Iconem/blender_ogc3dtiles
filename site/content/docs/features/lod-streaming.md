@@ -112,7 +112,12 @@ of the view. The sidebar's status is unchanged.
 - **Concurrent Requests** (20 by default, per tileset): how many tiles are requested at the same time.
   With cesium-native it counts tile loads in flight, download and decoding, and changes live; 20 is
   cesium-native's own default. With the Python backend it is the number of parallel downloads, applied
-  at the next Start. Raise it on a fast connection, lower it if a server refuses requests.
+  at the next Start. Lower it if a server refuses requests. Raising it helps with a server that is slow to
+  answer each request; on Google 3D Tiles, Cesium ion and a photomesh on a fast host, 64 was not faster than
+  20 ([Performance](/dev/performance#requests-on-a-pool-in-the-binding-and-concurrent-requests-at-64)).
+- **Preload Margin** (0 by default): the tile selection sees a frame this much wider and taller, at the
+  same detail, so the tiles around the frame are loaded before the view turns or pans a little. 10 % loads a
+  fifth more tiles. cesium-native backend, not for panoramic cameras.
 
 What costs what, with figures, is on the [Performance](/dev/performance) page.
 

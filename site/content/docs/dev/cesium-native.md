@@ -220,8 +220,29 @@ the *cut* and the *keep* modes, and keeps the excluder in Python for older wheel
 ([Performance](/dev/performance#clip-boxes-tested-by-the-binding)).
 
 The clean fix is in cesium-native itself: `CurlAssetAccessor` driving its transfers with `curl_multi`, a few
-threads for hundreds of requests, the worker threads left to decoding. An issue asking for it is drafted, to
-be posted on cesium-native with the one on the load order.
+threads for hundreds of requests, the worker threads left to decoding
+([CesiumGS/cesium-native#1525](https://github.com/CesiumGS/cesium-native/issues/1525)).
+
+Until then the pool exists in C++ for the binding: `cesium.async_.ThreadPoolAssetAccessor(accessor,
+max_threads)`, on the fork branch
+[`perf/request-pool`](https://github.com/jo-chemla/cesium-native-python/tree/perf/request-pool) (13 December
+2026, not in a released wheel). It calls the wrapped accessor with a task processor of its own, hands each
+answer back through a promise of the caller's `AsyncSystem`, never takes the GIL, and counts its requests
+(`active_requests`, `queued_requests`, `completed_requests`). The add-on wraps curl in it when the wheel has
+the class (`native_backend.REQUEST_POOL`, 64 threads at most) and falls back to what it did before on older
+wheels. Measured on Google, Cesium ion and a photomesh
+([Performance](/dev/performance#requests-on-a-pool-in-the-binding-and-concurrent-requests-at-64)): no change at
+20 requests on a 20-processor machine, 15 % sooner with 4 worker threads, and *Concurrent Requests* at 64 is
+not faster on these servers (slower on Google), so its default stays at 20.
+
+The same branch family has `Tileset.load_tiles(keep_gil=True)`
+([`perf/load-tiles-keep-gil`](https://github.com/jo-chemla/cesium-native-python/tree/perf/load-tiles-keep-gil)):
+the hand-overs of one call under one hold of the GIL. The add-on asks for it when the wheel's `load_tiles`
+takes the argument.
+
+The add-on imports the binding under whichever name the wheel has: `cesium_native`, `cesna` or `cesium`
+(`tileset.backend.import_binding`), so that the rename decided upstream needs no release of the add-on on the
+same day.
 
 ## Tiled formats cesium-native reads, and what needs a converter
 

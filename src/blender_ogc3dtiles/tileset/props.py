@@ -966,6 +966,15 @@ class TilesSceneProps(PropertyGroup):
                     "closer than this",
         default=10.0, min=0.0, max=20000.0,
     )
+    globe_render_1to1: BoolProperty(
+        name="1:1 before a render",
+        description="When a render starts with the Globe at another scale (Globe Navigation, far from the "
+                    "ground), bring it back to 1:1 about the scene camera, so that metres are metres for "
+                    "lights, depth of field and clipping. The picture is the same, and the 3D views move to "
+                    "match. Not done for an orthographic camera, nor for an animated camera that is not "
+                    "parented to the Globe: the console says so",
+        default=True,
+    )
     origin_valid: BoolProperty(default=False, options={'HIDDEN'})
 
     # --- LOD / traversal ---
@@ -982,6 +991,14 @@ class TilesSceneProps(PropertyGroup):
                     "(download and decoding), live; 20 is its own default. Python backend: "
                     "parallel downloads, applied at the next Start",
         default=20, min=1, max=64, update=_on_concurrent_requests,
+    )
+    preload_margin: FloatProperty(
+        name="Preload Margin",
+        description="Load the tiles around the frame too: the tile selection sees a frame this much wider "
+                    "and taller, at the same detail, so that the tiles are in when the view turns or pans a "
+                    "little. 0 = the frame only. 10 % loads a fifth more tiles. cesium-native "
+                    "backend, perspective and orthographic views (not panoramas)",
+        default=0.0, min=0.0, max=100.0, soft_max=50.0, step=500, precision=0, subtype="PERCENTAGE",
     )
     max_loaded_tiles: IntProperty(
         name="Max Loaded Tiles",

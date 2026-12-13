@@ -28,7 +28,13 @@ Everything else stays Blender's own navigation.
   grows or shrinks on screen. **The scale goes from ×1000 (1:0.001, a millimetre shown as a metre) down to
   ×0.00000001 (1:100,000,000, the Earth 13 cm wide).** The wheel only uses 1:1 and smaller: nearer than 1:1
   it moves the view, and it stops scaling at 1:100,000,000, where it moves the view again. **To 1:1, keeping the view** brings it back and moves the view to match, with
-  nothing moving on screen. Do this before a render or an export, where metres must be metres.
+  nothing moving on screen. Do this before an export, where metres must be metres.
+- A render does it by itself: with **1:1 before a render** ticked (it is by default), a render that starts
+  with the Globe at another scale brings it back to 1:1 about the scene camera, so the picture is the same
+  and lights, depth of field and clip distances are in metres again. The 3D views move to match and the
+  Globe stays at 1:1 afterwards. Two cameras are left as they are, with a line in the console saying so: an
+  orthographic camera, and an animated camera that is not parented to the Globe (its path was keyed in the
+  scaled world). Tested for renders from the command line; F12 in a window is still to try.
 - When the gestures stop, the scene origin moves under the view and the tiles are placed again in
   double precision. **Re-anchor Scene Origin** does it at once; it is greyed while Globe Navigation
   is off.

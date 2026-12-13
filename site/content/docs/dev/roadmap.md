@@ -23,27 +23,32 @@ Set on 12 December 2026. The binding comes first; what waits on other people is 
 Our own work since we are collaborators of the repository, built and measured on the
 [fork](https://github.com/jo-chemla/cesium-native-python) first.
 
-- [ ] Requests on a pool of their own, as a C++ asset accessor, with a count of the loads under way. It
-  replaces the Python pool of [pull request 9](https://github.com/jo-chemla/blender_ogc3dtiles/pull/9); then
-  *Concurrent Requests* 64 by default, once tested on Google and Cesium ion.
-- [ ] Several finished tiles handed over under one hold of Python's lock: `Tileset.load_tiles` lets go of the
-  lock and takes it back for each `prepare_in_main_thread` today, 1.2 to 2.2 ms a tile
-  ([Performance](/dev/performance#round-10)). Taken once for all the hand-overs of a call instead.
-- [ ] The load threads' array work in C++, without Python's lock: positions, indices, UVs, normals, colours
-  and images of a whole model returned as numpy arrays in one call, in place of
-  `native_mesh.extract_mesh_payload`. Measured small today, about 2 ms a tile.
+Built and measured on 13 December 2026
+([Performance, round 11](/dev/performance#round-11-the-bindings-request-pool-one-hold-of-the-lock-a-wider-frame)).
+What is left of each:
+
+- [ ] Requests on a pool of their own (`ThreadPoolAssetAccessor`, fork branch `perf/request-pool`) and the
+  hand-overs of a call under one hold of Python's lock (`load_tiles(keep_gil=True)`, fork branch
+  `perf/load-tiles-keep-gil`): written, tested, used by the add-on when the wheel has them. To go upstream
+  after the two pull requests above, and into a released wheel. *Concurrent Requests* stays at 20: 64 was not
+  faster on Google, Cesium ion or a photomesh.
+- [ ] Measure both again on a busy machine, where the wait for the lock was ten times longer.
+- The load threads' array work in C++ is not planned: it would not fill a view sooner (3 ms of processor time
+  a tile over Rome, on threads that are not the limit).
 
 ## Performance and loading
 
-- [ ] Preloading: a slightly wider field of view for the tile selection, so the tiles around the frame are
-  in before the camera turns, and tiles loaded ahead along a camera path. Noted on 3 December 2026, not
-  started.
+- [ ] Preloading: tiles loaded ahead along a camera path. The wider frame is there as *Preload Margin*
+  (LOD / Streaming), off by default: a tenth more time on the first view for the last 5 % of a small turn's
+  tiles ([Performance](/dev/performance#preload-margin-a-wider-frame-for-the-selection)).
 - [ ] Keep tiles while orbiting, so that turning around a site does not unload and reload them. A switch
   exists in the code and is off: it costs 16 GB on an orbit until hidden tiles free their Blender images.
 
 ## Globe Navigation (beta)
 
-- [ ] Scale back to 1:1 by itself before a render (a button today).
+- [ ] The scale back to 1:1 before a render (*1:1 before a render*, on by default) is tested from the
+  command line only: F12 and *Render converged animation* in a window are to try. An orthographic camera and
+  an animated camera that is not parented to the Globe are left at their scale, with a line in the console.
 - [ ] Not tried yet: Lock Camera to View, orthographic views, quad view, the Cycles viewport, trackpads,
   clip boxes and overlays after a re-anchor.
 

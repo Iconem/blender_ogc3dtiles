@@ -8,6 +8,20 @@ main branch and not in a release zip yet.
 
 ## Unreleased
 
+- **Globe Navigation (beta): back to 1:1 before a render.** A render that starts with the Globe at another
+  scale brings it back to 1:1 about the scene camera: the picture is the same, and metres are metres for
+  lights, depth of field and clipping. *1:1 before a render* in the Globe Navigation panel, on by default.
+  Left alone, with a line in the console: an orthographic camera, and an animated camera not parented to the
+  Globe. Tested from the command line; F12 in a window is still to try.
+- **Preload Margin** (LOD / Streaming, 0 by default): the tile selection sees a wider and taller frame at
+  the same detail, so the tiles around the frame are in before the view turns a little
+  ([Performance](/dev/performance#preload-margin-a-wider-frame-for-the-selection)).
+- **Ready for the binding's next wheels.** The add-on imports the binding as `cesium_native`, `cesna` or
+  `cesium`, whichever the wheel has. When the wheel has them, requests run on the binding's own pool
+  (`ThreadPoolAssetAccessor`) and the tiles of a step are handed over under one hold of Python's lock
+  (`load_tiles(keep_gil=True)`). Nothing changes with today's wheel. Measured:
+  [Performance, round 11](/dev/performance#round-11-the-bindings-request-pool-one-hold-of-the-lock-a-wider-frame).
+  *Concurrent Requests* stays at 20: 64 was not faster on Google, Cesium ion or a photomesh.
 - **Release workflow**: a version tag now builds the six zips that carry the wheel as well, so a release is
   complete from the tag push. 0.6.12 first went out with the plain zip only.
 

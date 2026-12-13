@@ -280,6 +280,9 @@ def _sweep_stale_tmpdirs() -> None:
 # "Round 10".
 MAIN_TURN = True            # the main thread takes its turn (see above); False: as before
 HAND_OVER_PROFILE = None    # a list: each load_tiles call appends its times (measurements, update_view)
+LOAD_PROFILE = None         # a list: (seconds on the clock, seconds of this thread's processor time) of each tile
+#                             prepared in a load thread, waits for Python's lock and for the main thread's turn
+#                             included in the first (measurements, prepare_in_load_thread)
 MAIN_TURN_MAX_S = 0.25      # a load thread never waits longer for the turn to end (a long idle build step)
 _LOADS_GO = threading.Event()
 _LOADS_GO.set()
@@ -323,6 +326,15 @@ class _GlbPreparer:
 
     # worker thread -------------------------------------------------------
     def prepare_in_load_thread(self, async_system, tlr, transform):
+        if LOAD_PROFILE is None:
+            return self._prepare_load(async_system, tlr, transform)
+        t, c = time.perf_counter(), time.thread_time()       # (measurements: a load thread's time on a tile)
+        try:
+            return self._prepare_load(async_system, tlr, transform)
+        finally:
+            LOAD_PROFILE.append((time.perf_counter() - t, time.thread_time() - c))
+
+    def _prepare_load(self, async_system, tlr, transform):
         if self._retired:
             return None
         wait_for_main()
@@ -1044,7 +1056,28 @@ TASK_THREADS = 0      # worker threads of cesium-native's task processor (reques
 BOX_EXCLUDER = True   # clip boxes tested by the binding's BoxTileExcluder when it has one (false: the Python excluder)
 NETWORK_THREADS = 0   # > 0: requests on that many threads of their own (asset_fixes.make_network_threads_accessor,
 #                       Ben Dyson's): off, see the Performance page ("Requests on threads of their own")
+REQUEST_POOL = 64     # requests on up to that many threads of their own, in the binding (its ThreadPoolAssetAccessor,
+#                       C++, no Python thread per request) when the wheel has one; 0: off. See the Performance page
+KEEP_GIL = True       # Tileset.load_tiles keeps Python's lock from its first hand-over to its last, when the wheel
+#                       can (load_tiles(keep_gil=)); False: taken and let go for each tile, as older wheels do
+_POOLS = []           # the binding's request pools of this process (requests_in_flight)
 _LOCK_HANDLE = []     # keeps the cache lock file open for the process lifetime
+
+
+def requests_in_flight():
+    """(requests a thread is working on, requests waiting for a thread) over the binding's request pools, or
+    None when the wheel has no such pool or it is off."""
+    if not _POOLS:
+        return None
+    return (sum(int(p.active_requests) for p in _POOLS), sum(int(p.queued_requests) for p in _POOLS))
+
+
+def _keeps_gil(tileset) -> bool:
+    """Does this wheel's ``Tileset.load_tiles`` take ``keep_gil``? (Read from its signature in the docstring.)"""
+    try:
+        return "keep_gil" in (type(tileset).load_tiles.__doc__ or "")
+    except Exception:           # noqa: BLE001
+        return False
 
 
 SHIFT_NEAR = 100.0      # the near plane cesium-native's own perspective ViewState uses
@@ -1106,7 +1139,11 @@ def _shared_externals(cs, cache_dir, max_loads):
     except Exception as e:                  # noqa: BLE001
         print(f"[3DTiles] no certifi CA bundle: {e}")
     inner = cs.curl.CurlAssetAccessor(copts)
-    if NETWORK_THREADS:
+    pool_cls = getattr(cs.async_, "ThreadPoolAssetAccessor", None)
+    if REQUEST_POOL and pool_cls is not None:
+        inner = pool_cls(inner, int(REQUEST_POOL))
+        _POOLS.append(inner)
+    elif NETWORK_THREADS:
         inner = asset_fixes.make_network_threads_accessor(cs, inner, int(NETWORK_THREADS))
     if cache_dir:
         # tilesets on a NAS: served with an ETag so the cache below keeps them
@@ -1173,6 +1210,7 @@ class CesiumNativeBackend:
         self._rendered = set()
         self._counter = 0
         self._hand_over = [0.0, 0]              # HAND_OVER_PROFILE: seconds and tiles of the current load_tiles
+        self._keep_gil = None                   # does the wheel's load_tiles take keep_gil? (asked once)
         from . import native_mesh
         native_mesh.BETWEEN_STEPS = wait_for_main
         _sweep_stale_tmpdirs()
@@ -1188,12 +1226,8 @@ class CesiumNativeBackend:
     # ---------------------------------------------------------------- setup
     def _import_cesium(self):
         if self._cs is None:
-            import cesium  # noqa: PLC0415
-            import cesium.tiles.selection  # noqa: F401
-            import cesium.gltf.content  # noqa: F401
-            import cesium.gltf.writer  # noqa: F401
-            import cesium.curl  # noqa: F401
-            import cesium.tiles.content  # noqa: F401
+            from .backend import import_binding  # noqa: PLC0415
+            cesium = import_binding(("tiles.selection", "gltf.content", "gltf.writer", "curl", "tiles.content"))
             # without this every tile is "unknown content" and fails to load
             cesium.tiles.content.register_all_tile_content_types()
             self._cs = cesium
@@ -1466,7 +1500,12 @@ class CesiumNativeBackend:
             self._hand_over[:] = (0.0, 0)
             t_load = time.perf_counter()
         with main_turn():                       # prepare_in_main_thread, once per finished tile, in here
-            self._tileset.load_tiles()
+            if self._keep_gil is None:
+                self._keep_gil = _keeps_gil(self._tileset)
+            if self._keep_gil:
+                self._tileset.load_tiles(keep_gil=bool(KEEP_GIL))
+            else:
+                self._tileset.load_tiles()
         if profile is not None:                 # (seconds in load_tiles, of which in Python, tiles handed over)
             profile.append((time.perf_counter() - t_load, self._hand_over[0], self._hand_over[1]))
         now = set(keys)

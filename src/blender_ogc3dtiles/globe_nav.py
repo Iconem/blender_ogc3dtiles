@@ -742,6 +742,55 @@ def level(context) -> bool:
     return True
 
 
+def _moves_by_itself(obj) -> bool:
+    """``obj`` or one of its parents is animated or driven."""
+    while obj is not None:
+        ad = obj.animation_data
+        if ad is not None and (ad.action is not None or len(ad.drivers) > 0):
+            return True
+        obj = obj.parent
+    return False
+
+
+def unit_scale_for_render(scene) -> str:
+    """A render starts: bring the Globe back to 1:1 about the scene camera's eye. Scaling the world about the
+    eye leaves a perspective picture as it is, and metres are metres again for lights, depth of field and
+    clip distances. The 3D views are moved to match, as *To 1:1, keeping the view* does. Returns a line for
+    the console, empty when there was nothing to do.
+
+    Left alone, with a line saying why: an orthographic camera (its frame would have to change with the
+    world), and a camera that moves by itself without riding the Globe (its keyframes belong to the scaled
+    world: only the current frame could be kept)."""
+    g = globe()
+    props = getattr(scene, "ogc3dtiles", None)
+    cam = scene.camera
+    if g is None or props is None or cam is None or not getattr(props, "globe_render_1to1", True):
+        return ""
+    s = globe_scale(g)
+    if abs(s - 1.0) < 1e-6 or s < 1e-12:
+        return ""
+    at = f"1:{1.0 / s:,.6g}"
+    if getattr(cam.data, "type", "PERSP") == "ORTHO":
+        return (f"the Globe stays at {at}: the scene camera is orthographic. "
+                "Use To 1:1, keeping the view from a view locked to the camera")
+    if not _under_globe(cam) and _moves_by_itself(cam):
+        return (f"the Globe stays at {at}: the scene camera is animated and not parented to the Globe, "
+                "its path belongs to the scaled world. Parent it to the Globe, or scale to 1:1 before animating")
+    p = np.array(cam.matrix_world.translation, dtype=np.float64)
+    try:
+        views = [v for v in _views(bpy.context) if v.cam is None or (v.cam != cam and not v.follows_globe())]
+    except Exception:                                # noqa: BLE001 — no window (a command-line render)
+        views = []
+    g.matrix_world = _mx(similarity(_about(p, np.eye(3) / s) @ _np(g.matrix_world)))
+    for v in views:
+        v.dolly(p, s)
+    _nav["depth"] = {}
+    from . import ui
+    for st in ui._state["streams"].values():
+        st["last_sig"] = None
+    return f"the Globe was at {at}: scaled back to 1:1 about the camera, the picture is the same"
+
+
 def _maybe_reanchor(context):
     lv = _nav.get("last_view")
     if not _nav["dirty"] or _nav["drag"] is not None or lv is None or time.monotonic() - _nav["last_t"] < REANCHOR_IDLE_S:
@@ -968,7 +1017,7 @@ def _context_view(context):
 
 
 class OGC3D_OT_GlobeScaleReset(Operator):
-    """Scale the Globe to 1:N (1:1 by default) about the point the view looks at. With Keep View the view moves to match and nothing changes on screen. Back to 1:1 before rendering or exporting, where metres must be metres"""
+    """Scale the Globe to 1:N (1:1 by default) about the point the view looks at. With Keep View the view moves to match and nothing changes on screen. A render does this by itself (1:1 before a render); do it before exporting, where metres must be metres"""
     bl_idname = "ogc3dtiles.globe_scale_reset"
     bl_label = "Globe Scale to 1:1"
     bl_options = {"INTERNAL"}
@@ -1201,6 +1250,7 @@ class OGC3D_PT_GlobeNav(Panel):
         sub.enabled = abs(s - 1.0) > 1e-6
         op = sub.operator("ogc3dtiles.globe_scale_reset", text="To 1:1, keeping the view")
         op.denominator, op.keep_view = 1.0, True
+        col.prop(props, "globe_render_1to1")
         layout.operator("ogc3dtiles.globe_reanchor", icon="PIVOT_CURSOR")
         tilt = math.degrees(globe_tilt(g))
         row = layout.row(align=True)

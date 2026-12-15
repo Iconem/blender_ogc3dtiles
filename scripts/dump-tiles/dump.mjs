@@ -13,7 +13,8 @@ const USAGE = `node dump.mjs <tileset.json> [output] [options]
   --input <url>             the tileset, if not given first
   --output <file>           .glb: one file, up to 4 GB; .gltf: chunks; none: count only
   --geometric-error <m>     largest geometric error to accept (default 0, full detail)
-  --bbox <w,s,minH,e,n,maxH>                 clip box: degrees, and metres above the ellipsoid
+  --bbox <w,s,minH,e,n,maxH>                 clip box: EPSG:4326 degrees, and metres above the ellipsoid
+  --bbox-ecef <minX,minY,minZ,maxX,maxY,maxZ>    clip box: globe metres, EPSG:4978
   --bbox-local <minX,minY,minZ,maxX,maxY,maxZ>   clip box: metres in the local frame, Z up
   --chunk-max-MB <MB>       largest chunk of a .gltf (default 1000)`;
 const fail = m => { console.error(m); process.exit(1); };
@@ -22,19 +23,20 @@ try {
   // option names in any case; "--bbox -1,2,..." joined with "=" as parseArgs takes a leading "-" for an option
   const args = process.argv.slice(2).map(a => a.startsWith('--') ? a.replace(/^--[^=]+/, x => x.toLowerCase()) : a);
   for (let i = args.length - 1; i > 0; i--) if (/^-[\d.]/.test(args[i]) && /^--[^=]+$/.test(args[i - 1])) args.splice(i - 1, 2, `${args[i - 1]}=${args[i]}`);
-  const names = ['input', 'output', 'geometric-error', 'bbox', 'bbox-local', 'chunk-max-mb'];
+  const names = ['input', 'output', 'geometric-error', 'bbox', 'bbox-ecef', 'bbox-local', 'chunk-max-mb'];
   ({ values: opt, positionals } = parseArgs({ args, allowPositionals: true, options: { help: { type: 'boolean' }, ...Object.fromEntries(names.map(n => [n, { type: 'string' }])) } }));
 } catch (e) { fail(`${e.message}\n\n${USAGE}`); }
 const root = opt.input ?? positionals.shift(), out = opt.output ?? positionals.shift();
 const target = Number(opt['geometric-error'] ?? 0), maxMB = Number(opt['chunk-max-mb'] ?? 1000);
-const geo = opt.bbox !== undefined, boxText = opt.bbox ?? opt['bbox-local'];
+const boxes = ['bbox', 'bbox-ecef', 'bbox-local'].filter(n => opt[n] !== undefined);
+const geo = boxes[0] === 'bbox', ecef = boxes[0] === 'bbox-ecef', boxText = opt[boxes[0]];
 const bbox = boxText?.split(',').map(x => x.trim() ? Number(x) : NaN);
 if (opt.help || !root) fail(USAGE);
 if (positionals.length) fail(`Not understood: ${positionals.join(' ')}\n\n${USAGE}`);
 if (!(target >= 0)) fail('--geometric-error is a number of metres, 0 or more');
 if (!(maxMB > 0 && maxMB <= 4000)) fail('--chunk-max-MB is between 0 and 4000');
 if (out && !/\.(glb|gltf)$/.test(out)) fail('The output is a .glb or a .gltf');
-if (geo && opt['bbox-local'] !== undefined) fail('Give --bbox or --bbox-local, not both');
+if (boxes.length > 1) fail(`Give only one of ${boxes.map(n => `--${n}`).join(', ')}`);
 if (bbox && (bbox.length !== 6 || bbox.some(x => !Number.isFinite(x)) || [0, 1, 2].some(i => bbox[i] >= bbox[i + 3]))) fail('A box is six numbers: the three minimums, then the three maximums');
 const GLB_LIMIT = 2 ** 32;                            // a .glb stores its length in 32 bits
 
@@ -70,11 +72,11 @@ const fmt = x => Math.round(x).toLocaleString('en');
 let placement, toLocal;
 const onGlobe = p => Math.hypot(...p) > 6e6;
 const setPlacement = m => { placement = m; toLocal = inverse(m); };
-const toBox = p => geo ? toDegrees(p) : at(toLocal, ...p);   // globe or world metres to the coordinates of the clip box
+const toBox = p => geo ? toDegrees(p) : ecef ? p : at(toLocal, ...p);   // globe or world metres to the coordinates of the clip box
 
 // Where a bounding volume stands against the clip box: 'out', 'in' or 'across'
 function against(bv, m) {
-  if (!bbox || (!geo && !placement)) return 'across';
+  if (!bbox || (!geo && !ecef && !placement)) return 'across';
   let pts = [], pad = 0; const s = [-1, 0, 1], grid = s.flatMap(a => s.flatMap(b => s.map(c => [a, b, c])));
   if (bv?.box) { const b = bv.box, axes = [b[3],b[4],b[5],0, b[6],b[7],b[8],0, b[9],b[10],b[11],0, b[0],b[1],b[2],1];
     pts = grid.map(g => at(m, ...at(axes, ...g))); }
@@ -162,7 +164,7 @@ function clip(doc, m) {
       const n = { 0: 1, 1: 2, 4: 3 }[p.getMode()];
       if (!n) continue;
       const pos = p.getAttribute('POSITION'), count = pos.getCount(), xyz = new Float64Array(count * 3), el = [];
-      for (let i = 0; i < count; i++) { pos.getElement(i, el); xyz.set(geo ? toDegrees(at(w, ...el)) : at(local, ...el), i * 3); }
+      for (let i = 0; i < count; i++) { pos.getElement(i, el); xyz.set(geo ? toDegrees(at(w, ...el)) : at(ecef ? w : local, ...el), i * 3); }
       const ids = p.getIndices()?.getArray() ?? Uint32Array.from({ length: count }, (_, i) => i), kept = [];
       for (let t = 0; t + n <= ids.length; t += n) {
         let touches = true;

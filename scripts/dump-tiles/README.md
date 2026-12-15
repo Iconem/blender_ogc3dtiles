@@ -14,7 +14,8 @@ node dump.mjs <tileset.json> out.glb --geometric-error 0 --bbox-local -20,-10,-2
 |---|---|
 | `--input`, `--output` | Same as the first and second arguments |
 | `--geometric-error` | Largest geometric error to accept, in metres. Default 0, full detail |
-| `--bbox` | Clip box `west,south,minH,east,north,maxH`: degrees, and metres above the WGS 84 ellipsoid (the box of [3dtiled](https://github.com/Iconem/3dtiled-to-3dtiles)) |
+| `--bbox` | Clip box `west,south,minH,east,north,maxH`: longitude and latitude in degrees (EPSG:4326), and metres above the WGS 84 ellipsoid, not above sea level (the box of [3dtiled](https://github.com/Iconem/3dtiled-to-3dtiles)) |
+| `--bbox-ecef` | Clip box `minX,minY,minZ,maxX,maxY,maxZ`: globe metres (EPSG:4978). Its sides follow the globe's axes, so on site the box is tilted: prefer `--bbox` for a level one |
 | `--bbox-local` | Clip box `minX,minY,minZ,maxX,maxY,maxZ`: metres in the local frame, Z up. These are the coordinates Blender shows once the file is imported |
 | `--chunk-max-MB` | Largest chunk of a `.gltf`. Default 1000 |
 
@@ -26,6 +27,7 @@ Each branch of the tileset stops at its first tile at or below the geometric err
 
 - **Memory to open it**: `out.gltf` loads everything at once. Full detail of a 133-million-triangle tileset (5.4 GB) did not fit in Blender with 13 GB of free memory; its chunks opened one by one.
 - **Cracks**: small gaps can show where neighbouring tiles stop at different levels.
+- **Textures are copied as they are**: a tileset with KTX2 textures gives a glTF with KTX2 textures, which Blender's own importer does not read.
 - **Not supported**: implicit tiling, `b3dm`, Draco, tilesets that need a key or a login.
 
 ## Coordinates

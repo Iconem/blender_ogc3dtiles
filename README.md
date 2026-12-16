@@ -81,6 +81,17 @@ from a checkout, where the wheels come from.
 4. Leave the origin mode on *Auto*: the first tileset centres the scene.
 5. Press **Start** and navigate: tiles load as the camera moves.
 
+## Other add-ons worth knowing
+
+They do not work together with this one yet, but they are references for the same kind of work:
+
+- [Photogrammetry Importer](https://github.com/SBCV/Blender-Addon-Photogrammetry-Importer): cameras, images and
+  point clouds of photogrammetry projects (COLMAP, Meshroom, OpenMVG and others).
+- [Blosm](https://github.com/vvoovv/blosm): OpenStreetMap buildings and roads, terrain, satellite imagery, and
+  Google 3D Tiles imported for an area.
+- [BlenderGIS](https://github.com/domlysz/BlenderGIS): georeferenced scenes, shapefiles, rasters, elevation and
+  basemaps.
+
 ## Development
 
 ```text

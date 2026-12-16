@@ -201,13 +201,18 @@ class OGC3DTilesPreferences(AddonPreferences):
     # ── Beta features ──────────────────────────────────────────────────────────
     beta_phases: BoolProperty(
         name="Phases timeline",
-        description="Sidebar panel: closed meshes of a 'Phases' collection become a class grid, "
+        description="In the sidebar's Labs tab: closed meshes of a 'Phases' collection become a class grid, "
                     "with a year slider over tilesets colored by it",
         default=False)
     beta_phase_strokes: BoolProperty(
         name="Phases from strokes",
         description="In the Phases panel: outlines drawn on the surface with Annotate or "
                     "Grease Pencil become phase volumes. Needs Phases timeline",
+        default=False)
+    beta_photo_cameras: BoolProperty(
+        name="Photo cameras",
+        description="In the sidebar's Labs tab: the photos of an Iconem platform scene or of a COLMAP model as "
+                    "cameras where they were taken, with the picture in the camera view",
         default=False)
     beta_terrain_blend: BoolProperty(
         name="Terrain blending",
@@ -367,6 +372,7 @@ class OGC3DTilesPreferences(AddonPreferences):
         col.prop(self, "beta_material_controls")
         col.prop(self, "beta_terrain_blend")
         col.prop(self, "beta_scatter")
+        col.prop(self, "beta_photo_cameras")
         col.prop(self, "beta_phases")
         sub = col.row()
         sub.active = self.beta_phases

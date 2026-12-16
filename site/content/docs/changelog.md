@@ -9,8 +9,11 @@ main branch and not in a release zip yet.
 ## Unreleased
 
 - **Photo Cameras (beta)**: the photos of an Iconem platform scene, or of a COLMAP text model, as cameras
-  where they were taken, with the picture behind the view on *Look Through Photo*
-  ([Beta features](/features/beta#photo-cameras)). Public scenes of app.iconem.com, UTM zones of WGS 84.
+  where they were taken, with the picture in the camera view on *Look Through Photo*
+  ([Beta features](/features/beta#photo-cameras)). Public scenes of app.iconem.com, UTM zones of WGS 84. Off by
+  default, under *Beta features* in the preferences. *Show Pictures*, *Opacity* and *Front / Back* act on every
+  photo camera; a picture is downloaded only when it is looked through or asked for.
+- **Labs tab**: Phases moves from its own sidebar tab to *Labs*, with Photo Cameras.
 - **Globe Navigation (beta): back to 1:1 before a render.** A render that starts with the Globe at another
   scale brings it back to 1:1 about the scene camera: the picture is the same, and metres are metres for
   lights, depth of field and clipping. *1:1 before a render* in the Globe Navigation panel, on by default.

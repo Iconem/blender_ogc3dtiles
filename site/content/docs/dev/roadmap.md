@@ -63,8 +63,10 @@ What is left of each:
 [Photo Cameras (beta)](/features/beta#photo-cameras) reads an Iconem platform scene and a COLMAP text model.
 Left to do:
 
-- [ ] Try the panel in a window: the buttons, the address dialog, the folder picker, the picture behind the
-  view. Tried without a window only.
+- [x] The panel in a window, with the picture in the camera view (16 December 2026). The address dialog and
+  the folder picker are still to try by hand.
+- [ ] Heights over other tilesets: a scene with a height base of its own (Sacré-Cœur, about 158 m under Google 3D
+  Tiles) needs an offset on its cameras, as its point clouds do.
 - [ ] A STAC reader. The platform's catalogue (`app.iconem.com/api/stac`, read 13 December 2026) cannot feed
   it yet: a photo item of the `media` collection has a two-number point, a title and dates, with no asset.
   A camera needs, per item: a height (a third coordinate), the picture as an asset, the lens (a vertical

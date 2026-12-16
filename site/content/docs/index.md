@@ -67,6 +67,17 @@ What works today:
 ![The sidebar as it opens, in three columns: the tileset list and its entry, Scene Origin and LOD / Streaming with the Statistics table, the Nodes sections with Metadata open](/img/sidebar.jpg)
 
 
+## Other add-ons worth knowing
+
+They do not work together with this one yet, but they are references for the same kind of work:
+
+- [Photogrammetry Importer](https://github.com/SBCV/Blender-Addon-Photogrammetry-Importer): cameras, images and
+  point clouds of photogrammetry projects (COLMAP, Meshroom, OpenMVG and others).
+- [Blosm](https://github.com/vvoovv/blosm): OpenStreetMap buildings and roads, terrain, satellite imagery, and
+  Google 3D Tiles imported for an area.
+- [BlenderGIS](https://github.com/domlysz/BlenderGIS): georeferenced scenes, shapefiles, rasters, elevation and
+  basemaps.
+
 ## Credits
 
 Made by [Jonathan Chemla](https://github.com/jo-chemla), [Iconem](https://iconem.com/) CTO. The streaming

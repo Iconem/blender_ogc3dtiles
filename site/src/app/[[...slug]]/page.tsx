@@ -23,9 +23,10 @@ export default async function Page(props: { params: Promise<{ slug?: string[] }>
       <DocsBody>
         <MDX
           components={getMDXComponents({
-            // a link to the latest release is the page's download button
+            // a link to the latest release is the page's download button, with the version GitHub says is the latest under it
             a: (props) =>
               typeof props.href === 'string' && props.href.endsWith('/releases/latest') ? (
+                <span className="not-prose inline-flex flex-col items-start gap-2">
                 <a
                   href={props.href}
                   className="not-prose inline-flex items-center gap-2 rounded-lg bg-fd-primary px-4 py-2 text-sm font-medium text-fd-primary-foreground no-underline transition-colors hover:bg-fd-primary/85"
@@ -37,6 +38,11 @@ export default async function Page(props: { params: Promise<{ slug?: string[] }>
                   </svg>
                   {props.children}
                 </a>
+                <a href={props.href}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src="https://img.shields.io/github/v/release/Iconem/blender_ogc3dtiles?logo=github&label=latest%20release" alt="Version of the latest release on GitHub" height={20} className="m-0 h-5" />
+                </a>
+                </span>
               ) : (
                 <RelativeLink {...props} href={ownHost(props.href)} />
               ),

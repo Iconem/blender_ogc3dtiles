@@ -10,7 +10,8 @@ Globe Navigation and a re-anchor; ``sync`` puts it back on the Earth when the sc
 A model with no CRS has no place on the Earth: its Empty sits at the Blender origin, to be moved by hand.
 
 A camera carries what is needed to fetch its picture later (ids, never a signed address): Look Through Photo
-makes it the scene camera, sets the render size to the picture's and shows the picture behind the view.
+makes it the scene camera, sets the render size to the picture's and shows the picture in the camera view.
+Off by default: Preferences, Beta features. The panel is in the sidebar's Labs tab, with Phases.
 """
 from __future__ import annotations
 
@@ -19,7 +20,7 @@ import os
 
 import bpy
 import numpy as np
-from bpy.props import BoolProperty, FloatProperty, IntProperty, StringProperty
+from bpy.props import BoolProperty, IntProperty, StringProperty
 from bpy.types import Operator, Panel
 
 from . import photo_poses
@@ -183,8 +184,44 @@ def _image_of(cam, cache_dir: str):
     return path
 
 
-def look_through(context, cam, picture: bool = True, alpha: float = 0.5) -> str:
-    """``cam`` becomes the scene camera, at its picture's size; "" or what went wrong with the picture."""
+def cameras() -> list:
+    """Every imported photo camera, in all the sets of the file."""
+    return [o for c in bpy.data.collections if c.name.startswith(PREFIX)
+            for o in c.objects if o.type == "CAMERA" and PHOTO in o]
+
+
+def apply_settings(scene, cams=None) -> None:
+    """Show Pictures, Opacity and Depth of the panel on every photo camera. Fetches nothing."""
+    props = scene.ogc3dtiles
+    for o in cameras() if cams is None else cams:
+        o.data.show_background_images = props.photo_show
+        for bg in o.data.background_images:
+            bg.alpha, bg.display_depth = props.photo_alpha, props.photo_depth
+
+
+def load_picture(scene, cam) -> str:
+    """The picture of ``cam`` as its background image, fetched when the cache folder does not have it; "" or what
+    went wrong. The image stays a file of the cache folder, it is not packed in the .blend. Background images
+    added by hand are left there."""
+    try:
+        from .io import default_cache_dir
+        path = _image_of(cam, default_cache_dir())
+        if path is None:
+            return "the picture was not found"
+        img = bpy.data.images.load(path, check_existing=True)
+    except Exception as exc:                         # noqa: BLE001
+        return f"the picture could not be fetched: {exc}"
+    bgs = cam.data.background_images
+    if not any(bg.image == img for bg in bgs):
+        bg = bgs.new()
+        bg.image, bg.frame_method = img, "STRETCH"
+    apply_settings(scene, [cam])
+    return ""
+
+
+def look_through(context, cam) -> str:
+    """``cam`` becomes the scene camera, at its picture's size, with its picture when Show Pictures is on; "" or
+    what went wrong with the picture."""
     scene = context.scene
     scene.camera = cam
     try:
@@ -195,23 +232,7 @@ def look_through(context, cam, picture: bool = True, alpha: float = 0.5) -> str:
         scene.render.pixel_aspect_x = scene.render.pixel_aspect_y = 1.0
     except Exception:                                # noqa: BLE001
         pass
-    if not picture:
-        return ""
-    try:
-        from .io import default_cache_dir
-        path = _image_of(cam, default_cache_dir())
-    except Exception as exc:                         # noqa: BLE001
-        return f"the picture could not be fetched: {exc}"
-    if path is None:
-        return "the picture was not found"
-    data = cam.data
-    img = bpy.data.images.load(path, check_existing=True)
-    for bg in list(data.background_images):
-        data.background_images.remove(bg)
-    bg = data.background_images.new()
-    bg.image, bg.alpha, bg.display_depth, bg.frame_method = img, alpha, "FRONT", "STRETCH"
-    data.show_background_images = True
-    return ""
+    return load_picture(scene, cam) if scene.ogc3dtiles.photo_show else ""
 
 
 class OGC3D_OT_PhotosFromPlatform(Operator):
@@ -309,14 +330,11 @@ class OGC3D_OT_PhotosFromColmap(Operator):
 
 
 class OGC3D_OT_PhotoLookThrough(Operator):
-    """Make the active photo camera the scene camera, set the render size to its picture's and show the picture
-    behind the view"""
+    """Make the active photo camera the scene camera, set the render size to its picture's and, with Show Pictures
+    on, download its picture and show it in the camera view"""
     bl_idname = "ogc3dtiles.photo_look_through"
     bl_label = "Look Through Photo"
     bl_options = {"REGISTER", "UNDO"}
-
-    picture: BoolProperty(name="Show the picture", default=True)
-    alpha: FloatProperty(name="Opacity", default=0.5, min=0.0, max=1.0)
 
     @classmethod
     def poll(cls, context):
@@ -325,7 +343,7 @@ class OGC3D_OT_PhotoLookThrough(Operator):
 
     def execute(self, context):
         cam = context.active_object
-        problem = look_through(context, cam, self.picture, self.alpha)
+        problem = look_through(context, cam)
         for area in context.screen.areas if context.screen else ():
             if area.type == "VIEW_3D":
                 area.spaces.active.region_3d.view_perspective = "CAMERA"
@@ -335,24 +353,64 @@ class OGC3D_OT_PhotoLookThrough(Operator):
         return {"FINISHED"}
 
 
-class OGC3D_PT_PhotoCameras(Panel):
-    bl_space_type = "VIEW_3D"
-    bl_region_type = "UI"
-    bl_category = "3D Tiles"
-    bl_label = "Photo Cameras (beta)"
-    bl_idname = "OGC3D_PT_photo_cameras"
-    bl_order = 8
-    bl_options = {"DEFAULT_CLOSED"}
+class OGC3D_OT_PhotoLoadPictures(Operator):
+    """Download the pictures of the selected photo cameras, at full size (often several MB each), into the add-on's
+    cache folder. Not needed for Look Through Photo, which fetches the one it shows"""
+    bl_idname = "ogc3dtiles.photo_load_pictures"
+    bl_label = "Load Pictures of Selected"
+    bl_options = {"REGISTER", "UNDO"}
 
     @classmethod
     def poll(cls, context):
-        return hasattr(context.scene, "ogc3dtiles")
+        return any(o.type == "CAMERA" and PHOTO in o for o in context.selected_objects)
+
+    def execute(self, context):
+        cams = [o for o in context.selected_objects if o.type == "CAMERA" and PHOTO in o]
+        wm = context.window_manager
+        wm.progress_begin(0, len(cams))
+        problems = []
+        for i, o in enumerate(cams):
+            problem = load_picture(context.scene, o)
+            if problem:
+                problems.append(f"{o.name}: {problem}")
+            wm.progress_update(i + 1)
+        wm.progress_end()
+        if problems:
+            self.report({"WARNING"}, f"{len(problems)} of {len(cams)} pictures missing. {problems[0]}")
+        else:
+            self.report({"INFO"}, f"{len(cams)} pictures loaded")
+        return {"FINISHED"}
+
+
+class OGC3D_PT_PhotoCameras(Panel):
+    bl_space_type = "VIEW_3D"
+    bl_region_type = "UI"
+    bl_category = "Labs"
+    bl_label = "Photo Cameras (beta)"
+    bl_idname = "OGC3D_PT_photo_cameras"
+    bl_order = 1
+
+    @classmethod
+    def poll(cls, context):
+        from .io import addon_pref
+        return hasattr(context.scene, "ogc3dtiles") and addon_pref("beta_photo_cameras", False)
+
+    def draw_header(self, context):
+        self.layout.label(text="", icon="CAMERA_DATA")
 
     def draw(self, context):
+        props = context.scene.ogc3dtiles
         col = self.layout.column(align=True)
         col.operator("ogc3dtiles.photos_from_platform", text="From an Iconem Scene", icon="URL")
         col.operator("ogc3dtiles.photos_from_colmap", text="From a COLMAP Model", icon="FILE_FOLDER")
         self.layout.operator("ogc3dtiles.photo_look_through", icon="OUTLINER_OB_CAMERA")
+        col = self.layout.column()
+        col.prop(props, "photo_show")                # these three: every photo camera at once
+        sub = col.column()
+        sub.active = props.photo_show
+        sub.prop(props, "photo_alpha", slider=True)
+        sub.row().prop(props, "photo_depth", expand=True)
+        col.operator("ogc3dtiles.photo_load_pictures", icon="IMPORT")
         o = context.active_object
         if o is not None and o.type == "CAMERA" and PHOTO in o:
             box = self.layout.column(align=True)
@@ -362,7 +420,7 @@ class OGC3D_PT_PhotoCameras(Panel):
 
 
 _CLASSES = (OGC3D_OT_PhotosFromPlatform, OGC3D_OT_PhotosFromColmap, OGC3D_OT_PhotoLookThrough,
-            OGC3D_PT_PhotoCameras)
+            OGC3D_OT_PhotoLoadPictures, OGC3D_PT_PhotoCameras)
 
 
 def register():

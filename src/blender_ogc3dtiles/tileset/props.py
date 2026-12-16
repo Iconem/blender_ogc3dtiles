@@ -109,6 +109,11 @@ def _on_phase_year(self, context):
         print(f"[3DTiles] phases: {e}")
 
 
+def _on_photo_pictures(self, context):
+    from .. import photo_cameras
+    photo_cameras.apply_settings(context.scene)
+
+
 def _on_voxel_project(self, context):
     try:
         from .. import voxel_lookup
@@ -1368,6 +1373,23 @@ class TilesSceneProps(PropertyGroup):
     phase_year: IntProperty(
         name="Year", description="Show the phases built by this year",
         default=2030, min=-5000, max=3000, update=_on_phase_year,
+    )
+    photo_show: BoolProperty(
+        name="Show Pictures",
+        description="Each photo camera shows its picture in the camera view. Off, the pictures are hidden and "
+                    "Look Through Photo downloads nothing",
+        default=True, update=_on_photo_pictures,
+    )
+    photo_alpha: FloatProperty(
+        name="Opacity", description="Opacity of the picture, in every photo camera",
+        default=0.5, min=0.0, max=1.0, subtype="FACTOR", update=_on_photo_pictures,
+    )
+    photo_depth: EnumProperty(
+        name="Depth",
+        description="Where the picture is drawn, in every photo camera",
+        items=[("FRONT", "Front", "Over the scene: lower the opacity to compare the two"),
+               ("BACK", "Back", "Behind the scene: seen where no tile covers it")],
+        default="FRONT", update=_on_photo_pictures,
     )
     voxel_mix: FloatProperty(
         name="Voxel color",

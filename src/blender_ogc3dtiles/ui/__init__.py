@@ -4098,7 +4098,7 @@ class OGC3D_PT_MetadataPanel(_OGC3DSidebar, Panel):
 class OGC3D_PT_PhasesPanel(_OGC3DSidebar, Panel):
     bl_label = "Phases (beta)"
     bl_idname = "OGC3D_PT_phases"
-    bl_category = "Phases"      # its own tab: drawing phases is not 3D Tiles streaming
+    bl_category = "Labs"        # the tab of the experiments that are not 3D Tiles streaming, with Photo Cameras
     bl_order = 0
 
     @classmethod

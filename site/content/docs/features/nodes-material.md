@@ -119,8 +119,8 @@ every face adds light, on a dark background, with or without the shared shader n
 
 **Normals** chooses what mesh tiles are shaded with. *From the tiles* (default) takes the tiles' own normals, and works
 out smooth ones for tiles that have none, as most photogrammetry. *Recompute, smooth* does so for every tile, when a
-tileset's own normals are bad. *Recompute, flat* shades each face by itself. A change loads the tiles again. How they
-are worked out: [Meshes](/features/meshes).
+tileset's own normals are bad. *Recompute, flat* shades each face by itself. A change loads the tiles again. The three
+side by side, and when to take which: [Normals](/features/meshes#normals).
 
 **Faces** sets back-face handling for every tile
 material (EEVEE and Cycles): *Force double-sided* (default: clipped or open

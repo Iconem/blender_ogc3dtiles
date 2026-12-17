@@ -8,6 +8,13 @@ main branch and not in a release zip yet.
 
 ## Unreleased
 
+- **The photo projector works in EEVEE too.** The picture goes through the tiles' materials there, only while EEVEE renders
+  with a projector in the scene. It falls on Clay, Lit and the shared shader nodes, with the same frame and shadows as in
+  Cycles, one projector at a time. *Show the Projection* keeps EEVEE or Cycles, whichever the scene uses
+  ([Projector](/features/labs#projector)).
+- **Fixed: ticking *Shared shader nodes* on tiles with Terrain blending** took those tiles out of the blending.
+- Docs: [Normals](/features/meshes#normals), with the problem, the fix and which choice to take.
+
 ## 0.6.13 (2026-12-17)
 
 - **Better normals on tiles that have none** (most photogrammetry, Google included). The shading goes on across

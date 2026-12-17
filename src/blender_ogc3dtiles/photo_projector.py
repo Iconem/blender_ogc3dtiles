@@ -5,7 +5,7 @@ camera's frame, and gives it the picture's colour there: focal length, lens shif
 camera's, through drivers, so a camera that is zoomed or shifted takes its projector along. Outside the frame the
 light is black, and what stands in front throws its shadow on what is behind.
 
-Textures in a light's shader are Cycles' only: EEVEE draws the projector as a plain white spot.
+Textures in a light's shader are Cycles' only: for EEVEE the tiles' materials bring the picture (projector_eevee).
 """
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ import math
 import bpy
 
 MARK = "ogc3d_projector"              # on the light object: True
-NAME = "Projector · "
+NAME = "Projector · "                 # its lights' names start with it: projector_eevee looks for it
 POWER = 4.0 * math.pi ** 2            # the light's Power when it is made: a white pixel on a white wall that faces the
 #                                       light renders as 1, at any distance (checked at 5 and 80 m)
 
@@ -22,6 +22,47 @@ POWER = 4.0 * math.pi ** 2            # the light's Power when it is made: a whi
 def of(cam):
     """The camera's projector, or None."""
     return next((o for o in cam.children if o.type == "LIGHT" and o.get(MARK)), None)
+
+
+def picture(light):
+    """The image a projector throws, or None."""
+    node = light.data.node_tree.nodes.get("Picture") if light.data.node_tree is not None else None
+    return node.image if node is not None else None
+
+
+def frame_of(light) -> tuple:
+    """Width and height of its photo, in pixels."""
+    size = light.get("frame")
+    if size is None:
+        img = picture(light)
+        size = tuple(img.size) if img is not None and img.size[0] else (4, 3)
+    return int(size[0]), int(size[1])
+
+
+def upgrade(light) -> None:
+    """``strength`` (1: as made) and ``unit`` (what the engine makes of it) on the light object drive its power."""
+    if "unit" in light:
+        return
+    light["strength"] = light.data.energy / POWER
+    light.id_properties_ui("strength").update(
+        min=0.0, soft_max=5.0, description="Brightness of the projected picture. 1: a white pixel on a white wall that "
+                                           "faces the projector renders white")
+    light["unit"] = 1.0
+    d = light.data.driver_add("energy").driver
+    for name in ("strength", "unit"):
+        v = d.variables.new()
+        v.name = name
+        v.targets[0].id = light
+        v.targets[0].data_path = f'["{name}"]'
+    d.type = "SCRIPTED"
+    d.expression = f"{POWER:.6f} * strength * unit"
+
+
+def set_unit(light, value: float) -> None:
+    if abs(float(light.get("unit", -1.0)) - value) > 1e-6 * max(1.0, value):
+        light["unit"] = float(value)
+        light.update_tag()
+        light.data.update_tag()
 
 
 def _value(nt, name: str, cam, path: str):
@@ -108,9 +149,11 @@ def add(cam, image, width: int, height: int):
         pass
     ob = bpy.data.objects.new(light.name, light)
     ob[MARK] = True
+    ob["frame"] = [int(width), int(height)]
     for coll in cam.users_collection:
         coll.objects.link(ob)
     ob.parent = cam                                  # at the lens, looking the way the camera looks
+    upgrade(ob)
     return ob
 
 
@@ -119,6 +162,11 @@ def remove(cam) -> bool:
     if ob is None:
         return False
     light = ob.data
+    for part in list(ob.children):                   # the mask of projector_eevee
+        mesh = part.data
+        bpy.data.objects.remove(part)
+        if mesh is not None and mesh.users == 0:
+            bpy.data.meshes.remove(mesh)
     bpy.data.objects.remove(ob)
     if light.users == 0:
         bpy.data.lights.remove(light)

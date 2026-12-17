@@ -656,9 +656,10 @@ def import_glb_file(path: str, key: str, scene: bpy.types.Scene, root: bpy.types
         for n in new_mats:
             apply_relight(bpy.data.materials.get(n))
     _new_tile_hooks(scene, new_objs, [bpy.data.materials.get(n) for n in new_mats])
-    from .. import clay, xray
+    from .. import clay, projector_eevee, xray
     xray.new_tiles(scene, new_objs)
     clay.new_tiles(scene, new_objs)
+    projector_eevee.new_tiles(scene, new_objs)
     data_names = (sorted(set(bpy.data.meshes.keys()) - before_m)
                   + new_mats
                   + sorted(set(bpy.data.images.keys()) - before_i))
@@ -2334,8 +2335,9 @@ def build_tile_from_payload(payload: dict, key: str, scene: bpy.types.Scene,
     lap("settings: relight")
     _new_tile_hooks(scene, [obj], list(me.materials), root)
     lap("settings: tile hooks")
-    from .. import clay, xray
+    from .. import clay, projector_eevee, xray
     clay.new_tiles(scene, [obj])
+    projector_eevee.new_tiles(scene, [obj])
     xray.new_tiles(scene, [obj])        # last: in front of whatever the hooks put before the output
     lap("settings: x-ray")
     if slot is not None:

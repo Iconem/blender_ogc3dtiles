@@ -46,7 +46,7 @@ What is left of each:
   with today's wheel, and as `RetryAssetAccessor` in the binding's v0.67 branch, used when the wheel has it.
 - [ ] A tile that cannot load keeps its parent on screen. cesium-native counts a failed tile as ready and empty, so
   the parent gives way to its children and a hole stays, a 404 for instance. That part is cesium-native's:
-  [drafted](/dev/upstream#a-failed-tile-replaces-its-parent-with-a-hole), not posted.
+  [asked on cesium-native #618](https://github.com/CesiumGS/cesium-native/issues/618#issuecomment-7822677385) on 17 December 2026.
 
 ## Performance and loading
 
@@ -85,8 +85,8 @@ Left to do:
 - [ ] COLMAP binary models (`.bin`), and lens distortion.
 - [x] The picture projected onto the tiles from its camera, in Cycles ([Projector](/features/labs#projector),
   17 December 2026).
-- [ ] The projector in EEVEE, which has no textures in lights: the picture projected in the tiles' material, lit by a
-  white spot for the shadows.
+- [x] The projector in EEVEE, which has no textures in lights: the picture in the tiles' materials, lit by a masked white
+  spot for the shadows (17 December 2026).
 - [ ] The Sacré-Cœur scan moved 2.38 m north on the platform: it stands 2.4 m south of Google's church.
 
 ## Features parked for later

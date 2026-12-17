@@ -77,13 +77,20 @@ Before smooth normals are worked out, `native_mesh._smooth_ready` (17 December 2
 - joins the vertices a texture seam keeps twice. UVs are per face corner in Blender, so the texture keeps its seams.
   Over Paris on Google Photorealistic (230 tiles, 652,000 triangles), 72 % of the open edges were such seams, and
   each side was shaded as if the surface ended there. A tile also ends up with 55 % fewer vertices;
+  The same joining mends the triangles that share no vertex with their neighbours, or whole tiles written without an
+  index: each was shaded flat, alone. On the decimated photomesh where darker triangles were first reported, 22 to
+  27 % of the coarse tiles' vertices were doubled, about 3 % of the triangles stood alone, and none was wound the wrong way:
+  there, this step is the remedy. Ben Dyson's fork of the add-on welds vertices by position too;
 - turns back the triangles wound against most of their neighbours. Their normal pointed to the other side, so the
-  50 degrees rule shaded them alone: a darker triangle on a smooth wall. Simplified and folded photogrammetry has some;
+  50 degrees rule shaded them alone, with the same look. Google's tiles have some;
 - and splits a triangle whose shared normal would end 80 degrees or more from its own, after a run of gentle
   folds (`_against_own_side`): 47 triangles of the 652,000 were past 90 degrees after the joining, 7 with the split.
 
 It costs about 1.5 ms a tile (median) on a load thread. A tile's own normals are left as they
 are, unless *Normals* in Nodes: Material says to recompute them (`native_mesh.NORMALS`).
+
+The better remedy is at the source: a converter that writes normals. rusty-tiles does since 0.4.1 when its
+source has them.
 
 `native_mesh.FLAT_WITHOUT_NORMALS` (`"never"`, `"untextured"`, `"always"`) switches the rule.
 
@@ -406,3 +413,23 @@ Python runs one at a time. A numpy call on more than a few hundred numbers lets 
 works, and the thread then waits for its turn to take it back. So a tile whose steps add up to a millisecond
 of work spent 18 ms in its load thread (median, an Image Plane over Venice). Since round 9 one load thread at
 a time runs its Python: see [Performance](/dev/performance#round-9).
+
+## The photo projector in EEVEE
+
+A light's shader may hold a picture in Cycles ([Projector](/features/labs#projector)); EEVEE draws a light in one
+colour. `projector_eevee.py` splits the work, only while the scene renders with EEVEE, has a projector and shows its tiles lit:
+
+- **The Spot is white**, and a plate with a hole of the photo's proportions, in front of the lens, cuts its cone to the frame.
+  The plate is seen by nobody and only throws a shadow. EEVEE's shadows start at about 1/4000 of the light's reach: a plate 0.1 m
+  from the lens cut nothing over the Sacré-Cœur, so it stands at 3 % of the subject's distance.
+- **One shared group, "OGC3D Projector"**, sits in front of each tile material's shader: the tile's own, the shared
+  shader nodes or the clay, behind the clip and terrain blending mixes. Inside the frame it takes the light the shader
+  gives back (*Shader to RGB*) and multiplies it by the picture. The baked light of the shared shader nodes is taken off before
+  and put back after.
+- **The distance**: a Spot fades with its square. Its power is that of the median distance of 16 rays through the
+  frame, and the group makes up for the rest, up to three times that distance.
+- The lens, its shift and the proportions are scene properties, so zooming edits no node tree. Switching to Cycles takes
+  the group out of every material.
+
+Over the Sacré-Cœur (1,940 materials, from the side), EEVEE and Cycles put the picture at the same place with the same shadows.
+With the shared shader nodes the two renders differ by 2 levels of 255 on average over the church.

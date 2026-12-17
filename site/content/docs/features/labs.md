@@ -8,12 +8,11 @@ box is ticked under *Preferences > Add-ons > OGC 3D Tiles > Beta features*: *Pho
 
 ## Photo cameras
 
-The photos of a photogrammetry project, each as a Blender camera where it was taken, over the tilesets of the
-same place.
+Photos as Blender cameras, each where it was taken, over the tilesets of the same place: those of a photogrammetry
+project, or any photo whose intrinsic and extrinsic parameters (lens, position, orientation) are known, such as archival
+imagery posed on the Iconem platform.
 
 ![A postcard of the Sacré-Cœur at half opacity over Google Photorealistic 3D Tiles, seen through its photo camera: the façade of the card on the façade of the tiles. Postcard: Musée Carnavalet - F. Fleury et Cie](/img/photo_camera_postcard.jpg)
-
-![The Photo Cameras section in the Labs tab, with the picture "III - Un projet néo-byzantin" of the same scene over Google Photorealistic 3D Tiles. It is the drawing of a project: the church that was built differs from it](/img/photo_camera_panel.jpg)
 
 - **From an Iconem Scene**: paste the address the browser shows on a scene of a public project of
   [app.iconem.com](https://app.iconem.com) (`…/project/public/<id>/scene/<id>`). Each photo that has a pose
@@ -39,19 +38,36 @@ same place.
 
 ### Projector
 
-![A photo of the Sacré-Cœur thrown back on Google Photorealistic 3D Tiles in clay, seen from the side: the façades it shows are lit by the picture, what stands behind them stays in the dark](/img/photo_projector_side.jpg)
+A light at the lens of a photo camera throws the picture back on the tiles, as a slide projector would. It works in
+**Cycles** and in **EEVEE**.
 
-**Add Projector** puts a Spot light at the lens of each selected photo camera, which throws the picture back on the scene
-as a slide projector would, in **Cycles** only: EEVEE has no textures in lights and shows a plain white spot.
+![Three steps. The Photo Cameras panel with Add Projector outlined, the same panel with Show the Projection outlined, and the EEVEE viewport turned around the Sacré-Cœur: the photo lies on the church in clay, on the surfaces its camera saw](/img/photo_projector_steps.jpg)
 
-- It is a child of the camera and follows it: the light's shader reads the camera's focal length, sensor and lens
-  shift, so a camera that is zoomed or shifted keeps its picture in place.
-- What stands in front throws its shadow on what is behind: each surface the camera did not see stays dark.
-- With its *Power* as made, a white pixel on a white wall facing the camera renders white at any distance.
-- **Show the Projection** sets the rest in one click: Cycles, pale *Clay* tiles, a dark world and the Rendered view.
-  The scene's own world stays in the file. With the tiles' own textures instead of clay, the two multiply.
-- It fetches the picture if it is not there yet, and keeps it for as long as the light exists. The cross in the
-  panel removes the light.
+1. **Add Projector**, with one or more photo cameras selected. The picture is fetched if it is not there yet.
+2. **Show the Projection** sets the view for it in one click: pale *Clay* tiles, a dark world, *Show Pictures* off and
+   the Rendered view. It keeps your engine when that is EEVEE or Cycles. Your own world stays in the file.
+3. Turn around it. What the camera did not see stays dark, because what stands in front throws its shadow.
+
+To go back, choose the *Lit* preset in Nodes: Material, put your world back (*World* tab), and remove the light with the
+cross. The slider beside it is the light's strength: at 1, a white pixel on a white wall facing the camera renders
+white at any distance. With the tiles' own textures instead of clay, the two multiply.
+
+The projector is a child of the camera and follows it. It reads the camera's focal length, sensor and lens shift, so a
+camera that is zoomed or shifted keeps its picture in place.
+
+![The same projection from the side in Cycles and in EEVEE: the same picture, at the same place, with the same shadows. In the shadows inside the frame, Cycles keeps the grey of the world and EEVEE is darker](/img/photo_projector_engines.jpg)
+
+| | Cycles | EEVEE |
+|---|---|---|
+| What carries the picture | the light itself | the tiles' materials; the light only says where it falls |
+| Falls on | everything | the tiles only |
+| Projectors at a time | all | one: the scene camera's, else the one shown last |
+| Other lights inside the frame | unchanged | take the picture's colours too, so shadows look darker |
+| Far behind the subject | same strength | fades beyond three times the subject's distance |
+
+In both, the tiles must answer to light: the *Lit* and *Clay* presets and the shared shader nodes show the projection,
+*Shadeless* and *X-ray* do not. With the shared shader nodes, *Baked Light* keeps its own colours and the picture adds to it:
+lower it to see more of the picture. How EEVEE does it: [a mask and a shared node group](/dev/gltf-to-blender#the-photo-projector-in-eevee).
 
 ### Downloads
 
@@ -77,7 +93,8 @@ own heights, type 0.
 A platform scene can also carry a shift of its data, as a matrix. It brings the data into the scene's frame, where the
 photos already are, so the cameras do not take it. This is how 3dtiled places them too.
 
-The photos fit the scan they were placed on: left the picture, middle the scan seen through its camera, right both.
+The poses are used as the platform or COLMAP gives them: the add-on refines nothing, and no picture is warped. The
+photos fit the scan they were placed on: left the picture, middle the scan seen through its camera, right both.
 
 ![A glass plate of the Sacré-Cœur, the scan of the church seen through the plate's camera, and the two at half opacity: every dome, window and roof line falls in place](/img/photo_camera_fit_plate.jpg)
 

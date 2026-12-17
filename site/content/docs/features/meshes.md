@@ -40,14 +40,8 @@ dataset made for Blender. The figures are on the [Performance](/dev/performance)
 - **Level of detail**: *Max SSE* in LOD / Streaming. Lower is finer and heavier.
 - **Back faces**: most photogrammetry is single-sided. *Faces*, in Nodes: Material, is on *Force
   double-sided* by default, so cut or open meshes show their inside.
-- **Normals**: most photogrammetry, Google Photorealistic 3D Tiles included, comes without normals,
-  and Blender computes them. The skirt that hangs around each tile to hide cracks used to bend them
-  along the tile's edges, so every tile shaded like a pillow. Edges sharper than 50 degrees now split
-  the normals. The picture above shows the sea off Nice in the Solid view, before and after. Two more
-  things are mended as a tile loads: the shading goes on across texture seams, and a triangle wound against
-  its neighbours is turned back instead of showing as a darker facet on a smooth wall. Where the surface really
-  folds over itself, the fold stays. *Normals* in Nodes: Material
-  [chooses](/features/nodes-material) between the tiles' own normals and recomputed ones.
+- **Normals**: most photogrammetry, Google Photorealistic 3D Tiles included, comes without normals, and the add-on
+  works them out. What can go wrong and how to choose: [Normals](#normals).
 - **Lighting**: photogrammetry carries its light in its textures.
   [Nodes: Material Shader](/features/nodes-material) mixes it with Blender's lamps.
 - **Edges and relief**: [Nodes: Compositor](/features/nodes-compositor) adds creases, ambient
@@ -56,3 +50,38 @@ dataset made for Blender. The figures are on the [Performance](/dev/performance)
   [Nodes: Metadata](/features/nodes-metadata).
 - **Editing**: tiles are ordinary meshes, but streaming replaces them as you move. One Geometry
   Nodes graph can edit them all: see [Nodes: Geometry](/features/nodes-geometry).
+
+## Normals
+
+A normal says which way a surface faces, so it decides how light shades it. Tiles that bring their own normals are
+shown with them. Most photogrammetry brings none, and Blender then averages the triangles around each vertex.
+
+![The Sacré-Cœur on Google Photorealistic 3D Tiles in clay, three times. Before 0.6.13: the dome is cut into patches of different greys. From the tiles, the default: the dome is smooth. Recompute, flat: every triangle of the dome shows](/img/normals_choices.jpg)
+
+**The problem.** That average only works between triangles that share their vertices. Photogrammetry often keeps a
+vertex twice, along a texture seam or around a triangle on its own, so the shading stops there: patches on a dome,
+scattered darker triangles on a wall.
+
+**What the add-on does** to tiles without normals, as they load:
+
+- vertices at the same place are joined, so the shading goes on across them. The texture does not move;
+- a triangle wound the other way from its neighbours is turned back;
+- an edge sharper than 50 degrees stays sharp, and so does a real fold. The skirt around each tile, which hides cracks,
+  no longer bends the shading like a pillow (the sea off Nice, above).
+
+![A bumpy wall, before and after. Triangles with vertices of their own and triangles wound the other way showed as darker or lighter facets, and are gone. A real fold in the surface is still there](/img/normals_triangles.jpg)
+
+**What you can choose**: *Normals*, in Nodes: Material, for every mesh tile. A change loads the tiles again.
+
+| Normals | Take it when |
+|---|---|
+| *From the tiles* (default) | Almost always. The tiles' own normals when they have some, worked out as above when they have none |
+| *Recompute, smooth* | A tileset brings bad normals: facets, dark triangles or patches that stay with the default |
+| *Recompute, flat* | You want to see the triangles, or straight-edged buildings look inflated |
+
+Normals only show where light does: in *Solid* view, with *Lit* or *Clay* tiles, or with the shared shader nodes. With
+*Shadeless*, no choice changes anything. Between two tiles a line can remain, since each tile is worked out alone: with
+*Clay*, *Smooth Normals* at 0 [hides it](/features/nodes-material#presets).
+
+Joining vertices by position is also what Ben Dyson's fork of the add-on does. How it is done here, with
+its cost: [Normals and shading](/dev/gltf-to-blender#normals-and-shading).

@@ -330,9 +330,24 @@ def _follow_now():
     return None
 
 
+def _file_loaded(*_args):
+    from . import projector_eevee
+    projector_eevee.forget()
+
+
+def _projector_now():
+    from . import projector_eevee
+    try:
+        projector_eevee.sync(bpy.context.scene)
+    except Exception as e:                           # noqa: BLE001
+        print(f"[3DTiles] projector: {e}")
+
+
 def _watch_camera(scene, _depsgraph=None):
     """Another scene camera (Ctrl Numpad 0, the scene's camera field, a script): its picture, from a timer, since
     a depsgraph handler must not change data."""
+    if not bpy.app.background and not bpy.app.timers.is_registered(_projector_now):
+        bpy.app.timers.register(_projector_now, first_interval=0.0)      # the engine, the lens, the look
     cam = scene.camera
     name = cam.name if cam is not None and PHOTO in cam else ""
     if name == _follow["camera"] or bpy.app.background:
@@ -518,8 +533,8 @@ class OGC3D_OT_PhotoLoadPictures(Operator):
 
 
 class OGC3D_OT_PhotoProjector(Operator):
-    """Throw the picture of each selected photo camera on the scene, with a light at the camera (Cycles only: EEVEE
-    shows a white spot). Its picture is fetched when it is not there yet"""
+    """Throw the picture of each selected photo camera on the tiles, with a light at the camera, in Cycles and EEVEE
+    (EEVEE: one projector at a time). Its picture is fetched when it is not there yet"""
     bl_idname = "ogc3dtiles.photo_projector"
     bl_label = "Add Projector"
     bl_options = {"REGISTER", "UNDO"}
@@ -562,6 +577,9 @@ class OGC3D_OT_PhotoProjector(Operator):
             img[PICTURE] = str(cam.get(PHOTO) or "")
             photo_projector.add(cam, img, *(int(v) for v in cam[SIZE]))
             n += 1
+        from . import projector_eevee
+        projector_eevee.forget()
+        projector_eevee.sync(context.scene)
         if problems:
             self.report({"WARNING"}, f"{len(problems)} without a projector. {problems[0]}")
         else:
@@ -570,15 +588,18 @@ class OGC3D_OT_PhotoProjector(Operator):
 
 
 class OGC3D_OT_PhotoProjectionView(Operator):
-    """Set the scene so that the projected picture is all there is to see: Cycles, pale clay tiles, a dark world (the
-    scene's own is kept in the file), the pictures of the camera view off, and this view on Rendered"""
+    """Set the scene so that the projected picture is all there is to see: pale clay tiles, a dark world (the scene's
+    own is kept in the file), the pictures of the camera view off, and this view on Rendered. In the scene's render
+    engine, EEVEE or Cycles"""
     bl_idname = "ogc3dtiles.photo_projection_view"
     bl_label = "Show the Projection"
     bl_options = {"REGISTER", "UNDO"}
 
     def execute(self, context):
         scene, props = context.scene, context.scene.ogc3dtiles
-        scene.render.engine = "CYCLES"
+        from . import projector_eevee
+        if scene.render.engine != "CYCLES" and not projector_eevee.is_eevee(scene):
+            scene.render.engine = "CYCLES"           # Workbench has no lights
         props.photo_show = False
         props.clay_color = (0.9, 0.9, 0.9)
         bpy.ops.ogc3dtiles.material_look(look="CLAY")
@@ -596,6 +617,8 @@ class OGC3D_OT_PhotoProjectionView(Operator):
                 shading = area.spaces.active.shading
                 shading.type = "RENDERED"
                 shading.use_scene_lights_render = shading.use_scene_world_render = True
+        projector_eevee.forget()
+        projector_eevee.sync(scene)
         return {"FINISHED"}
 
 
@@ -644,10 +667,21 @@ class OGC3D_PT_PhotoCameras(Panel):
                 col.operator("ogc3dtiles.photo_projector", icon="LIGHT_SPOT")
             else:
                 row = col.row(align=True)
-                row.prop(light.data, "energy", text="Projector")
+                if "strength" in light:
+                    row.prop(light, '["strength"]', text="Projector")
+                else:                                # a file from 0.6.13, before its first update
+                    row.prop(light.data, "energy", text="Projector")
                 row.prop(light, "hide_viewport", text="", emboss=False)
                 row.operator("ogc3dtiles.photo_projector", text="", icon="X").remove = True
                 col.operator("ogc3dtiles.photo_projection_view", icon="SHADING_RENDERED")
+                from . import projector_eevee
+                if projector_eevee.is_eevee(context.scene):
+                    if not projector_eevee.lit(context.scene):
+                        col.label(text="Lit or Clay tiles show it", icon="INFO")
+                    elif projector_eevee.current(context.scene) != light:
+                        col.label(text="EEVEE shows one projector", icon="INFO")
+                elif context.scene.render.engine != "CYCLES":
+                    col.label(text="EEVEE or Cycles show it", icon="INFO")
         if empty is not None and empty.get(SET):     # its own location, as on a dataset's Empty
             self.layout.prop(empty, "location", index=2, text="Height Offset")
         if photo:
@@ -667,12 +701,16 @@ def register():
         bpy.utils.register_class(c)
     if _watch_camera not in bpy.app.handlers.depsgraph_update_post:
         bpy.app.handlers.depsgraph_update_post.append(bpy.app.handlers.persistent(_watch_camera))
+    if _file_loaded not in bpy.app.handlers.load_post:
+        bpy.app.handlers.load_post.append(bpy.app.handlers.persistent(_file_loaded))
 
 
 def unregister():
     if _watch_camera in bpy.app.handlers.depsgraph_update_post:
         bpy.app.handlers.depsgraph_update_post.remove(_watch_camera)
-    for t in (_poll, _follow_now):
+    if _file_loaded in bpy.app.handlers.load_post:
+        bpy.app.handlers.load_post.remove(_file_loaded)
+    for t in (_poll, _follow_now, _projector_now):
         if bpy.app.timers.is_registered(t):
             bpy.app.timers.unregister(t)
     for c in reversed(_CLASSES):

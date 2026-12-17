@@ -2030,6 +2030,14 @@ def stream_tick(context) -> bool:
     globe_nav.sync_origin(scene)                     # an origin moved by a search or the fields: the Globe follows
     from .. import photo_cameras
     photo_cameras.sync(scene)                        # and the photo cameras stay on the Earth
+    from .. import projector_eevee
+    settled = _state.get("last_change_t", 0.0)       # the tiles came to rest since: how far are they now?
+    measure = projector_eevee._last["distance_t"] < settled < now - 1.0
+    if measure:
+        projector_eevee._last["distance_t"] = now
+    if measure or now - _state.get("projector_t", 0.0) > 0.5:
+        _state["projector_t"] = now
+        projector_eevee.sync(scene, measure=measure)
     changed = _sync_streams(scene, props, now)
     _update_view(scene, props)
     _state["cycles_view"] = not _io.RENDER_NOW[0] and _cycles_viewport()
@@ -2741,6 +2749,8 @@ def _after_undo(scene, props) -> None:
     from .. import io as _io
     _io._forget_objects()
     _io._render_pending.clear()
+    from .. import projector_eevee
+    projector_eevee.forget()
     _state["camera_adapter"] = CesiumCameraAdapter(scene)
     _state["scene"] = scene.name
     _io.clear_templates()                            # and the waiting pool objects

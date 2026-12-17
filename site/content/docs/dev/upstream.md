@@ -22,13 +22,12 @@ closes, move it to [Merged or closed](#merged-or-closed) and drop the workaround
 Needs the docs name as upstream work, with no issue or pull request of their own yet.
 
 <details open>
-<summary>7 requests</summary>
+<summary>6 requests</summary>
 
 | Request | To | Status | Our workaround |
 |---|---|---|---|
 | **A composite's `RTC_CENTER` moves its other inner tiles**: in a `cmpt`, a b3dm's centre is kept model-wide by `Model::merge`, so a b3dm first shifts every later inner tile and a later b3dm loses its centre. On CesiumJS's `Composite` sample the instanced boxes stand 6,369 km above the buildings | CesiumGS/cesium-native, a new issue | [Drafted](#a-composites-rtc_center-moves-its-other-inner-tiles), not posted | None: composite tiles with a b3dm centre are rare |
 | **A request pool and the hand-overs under one hold of the GIL**: `ThreadPoolAssetAccessor(accessor, max_threads)`, the wrapped accessor's requests on threads of their own with a count of those under way, and `Tileset.load_tiles(keep_gil=True)` | calebbuffa/cesium-native-python, a pull request after the batch and the bump | Written, tested and measured on the fork branches [`perf/request-pool`](https://github.com/jo-chemla/cesium-native-python/tree/perf/request-pool) and [`perf/load-tiles-keep-gil`](https://github.com/jo-chemla/cesium-native-python/tree/perf/load-tiles-keep-gil) on 2026-12-13 ([Performance](/dev/performance#round-11-the-bindings-request-pool-one-hold-of-the-lock-a-wider-frame)). No description drafted yet | The add-on's own turn of the main thread; Ben Dyson's accessor in Python, off |
-| **A failed tile replaces its parent with a hole**: `Tile::isRenderable()` is true for a failed tile, so with `REPLACE` the parent leaves the screen as soon as the rest of its children are in, `forbidHoles` or not. On purpose, says [#657](https://github.com/CesiumGS/cesium-native/issues/657) (closed); retries are [#618](https://github.com/CesiumGS/cesium-native/issues/618) and [#818](https://github.com/CesiumGS/cesium-native/issues/818) (open) | CesiumGS/cesium-native, a comment on #618 | [Drafted](#a-failed-tile-replaces-its-parent-with-a-hole) on 2026-12-17, not posted | Requests that may pass are asked again (`asset_fixes.make_retry_accessor`). A 404 still leaves a hole |
 | **`AssetRequest.response` does not keep its request alive**: `future.wait().response` on a temporary request reads freed memory, a segmentation fault on Linux | calebbuffa/cesium-native-python: part of the v0.67 pull request | Fixed with a test on [`pr/bump-v0.67`](https://github.com/jo-chemla/cesium-native-python/tree/pr/bump-v0.67) since 2026-12-17. Not in [#10](https://github.com/calebbuffa/cesium-native-python/pull/10) | The add-on keeps the request in a variable |
 | **Subtree JSON: `data:` buffers go to the asset accessor**: `SubtreeFileReader::loadJson` resolves every buffer `uri` against the subtree's address and requests it, a `data:` URI included, which curl refuses. `GltfReader` decodes them itself. Still so in v0.67.0 | CesiumGS/cesium-native, a new issue | [Drafted](#subtree-json-data-buffers-are-requested-through-the-asset-accessor) on 2026-12-13, not posted | The add-on answers `data:` requests itself (`asset_fixes.decode_data_uri`) |
 | **Subtree JSON: `contentAvailability` as one object is read as "no content"**: the form of the `3DTILES_implicit_tiling` extension, which CesiumJS wraps into an array. With it, GeoTOP Delft loads no tile, in v0.59 and in v0.67 (tried 2026-12-13) | CesiumGS/cesium-native, a new issue | [Drafted](#subtree-json-contentavailability-as-one-object-is-read-as-no-content) on 2026-12-13, not posted | The add-on wraps the object into an array (`asset_fixes.complete_subtree_json`) |
@@ -117,32 +116,6 @@ The bump of [#8](https://github.com/calebbuffa/cesium-native-python/issues/8), s
 - [blender_ogc3dtiles](https://github.com/Iconem/blender_ogc3dtiles) streams on it unchanged: Google 3D Tiles, a photomesh, Cesium World Terrain, `pnts` with Draco, voxels, `i3dm`, SPZ splats. Same tiles and the same vertices as on v0.59, in the same time; splat colours differ by 0.3 % (the SPZ default above).
 
 **CI**: the vcpkg baseline changes, so the first run rebuilds every port (1 to 3 h per system).
-
-*Drafted with the help of Claude.*
-````
-
-</details>
-
-### A failed tile replaces its parent with a hole
-
-<details open>
-<summary>Draft</summary>
-
-A comment on [CesiumGS/cesium-native#618](https://github.com/CesiumGS/cesium-native/issues/618), *Retrying failed HTTP requests*. **Not posted.** Not a new issue: the maintainers explained in [#657](https://github.com/CesiumGS/cesium-native/issues/657) why a failed tile counts as renderable, and said a few retries first might be nice.
-
-````md
-Two things from a Python integration ([cesium-native-python](https://github.com/calebbuffa/cesium-native-python), used by [blender_ogc3dtiles](https://github.com/Iconem/blender_ogc3dtiles)).
-
-**Retries, as an accessor**
-- An `IAssetAccessor` that wraps another one, under `CachingAssetAccessor`: a GET that is rejected, or answered 0, 408, 425, 429, 500, 502, 503 or 504, is asked again up to 4 times, with a doubling delay and `Retry-After` respected. Any other answer goes through at once.
-- Code: [`RetryAssetAccessor.h`](https://github.com/jo-chemla/cesium-native-python/blob/pr/bump-v0.67/csrc/CesiumNative/RetryAssetAccessor.h).
-- Measured with the same logic in Python, on a `REPLACE` tileset of 25 parts whose requests are answered 503 twice: without it 12 cells out of 1,600 stay empty for the whole session, with it none.
-- It would also cover #818. Would you take it in `CesiumAsync`, next to `GunzipAssetAccessor`?
-
-**What retries do not cover**
-- With a 404, the same 12 cells stay empty although the parent is loaded and covers them: `Tile::isRenderable()` is true for `Failed`, so the parent is replaced.
-- #657 explains why: otherwise one failed tile would block its whole subtree. Understood as the default.
-- `TilesetOptions::forbidHoles` reads as a promise against it though. Could it be the switch: with it on, a `REPLACE` parent stays while one of its children has failed? An offline render prefers a coarse tile to a hole.
 
 *Drafted with the help of Claude.*
 ````
@@ -387,10 +360,11 @@ I'll close it, with thanks for the work that went into it!
 ## Still open, opened by us
 
 <details open>
-<summary>27 requests</summary>
+<summary>28 requests</summary>
 
 | Request | To | Status |
 |---|---|---|
+| Failed requests asked again, and a `REPLACE` parent that stays while a child has failed (`forbidHoles` as the switch). Our accessor is offered for `CesiumAsync`. Meanwhile the add-on asks again itself (`asset_fixes.make_retry_accessor`); a 404 still leaves a hole | [CesiumGS/cesium-native#618](https://github.com/CesiumGS/cesium-native/issues/618#issuecomment-7822677385), opened by someone else in 2023 | Our comment of 2026-12-17, no answer yet |
 | The batch: safe Python callbacks, a cache that can be passed in, certificates on Linux, `BoxTileExcluder`, tests on pull requests, partial releases, and the rename to `cesium-native-python` / `import cesium_native` | [calebbuffa/cesium-native-python#10](https://github.com/calebbuffa/cesium-native-python/pull/10), pull request | Opened 2026-12-17. To be merged by us after a few days, unless the maintainer objects |
 | A first release and a PyPI package, so that the add-on installs the wheel from upstream and not from our fork; design choices on the parked items (Python's lock in the load-thread callback, the SQLite cache shared by two processes, geometric error on `TileLoadResult`, cache options, properties against methods). Opened to ask for Python 3.13 wheels, it became the thread of the Blender integration's feedback | [calebbuffa/cesium-native-python#2](https://github.com/calebbuffa/cesium-native-python/issues/2), issue | Opened 2026-06-08. Four pull requests merged from it; [The batch update of 2026-12-10](https://github.com/calebbuffa/cesium-native-python/issues/2#issuecomment-7597759303) was answered the same day: one pull request, the bump may go to v0.67, and a question on the import name (`cesna` instead of `cesium`). We were made collaborators |
 | Bump the vendored cesium-native from v0.59 to v0.66, in two steps. It brings the memory-safety fixes of the Draco and meshopt decoders, tiles with several contents, `VEC3` metadata columns and the view states a panorama would use ([what to recheck after the bump](/dev/cesium-native#after-the-bump-what-was-rechecked-in-the-add-on)) | [calebbuffa/cesium-native-python#8](https://github.com/calebbuffa/cesium-native-python/issues/8), issue | Opened 2026-11-11. Answered on 2026-12-10, here and on issue 2: go ahead, straight to the latest version. Ported to v0.67 on the fork branch [`pr/bump-v0.67`](https://github.com/jo-chemla/cesium-native-python/tree/pr/bump-v0.67) on 2026-12-13, [its pull request is drafted](#pull-request-to-cesium-native-python-cesium-native-v067), not opened |

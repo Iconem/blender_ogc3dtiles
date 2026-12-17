@@ -65,7 +65,7 @@ CLIP_MIX = "OGC3D Clip Mix"
 CLIP_TRANSPARENT = "OGC3D Clip Transparent"
 CLIP_PLANES = 6                                # RegionView3D.clip_planes
 _last_clip = [None]
-GROUP_VERSION_NODE = "X-ray"                  # presence marks an up-to-date group
+GROUP_VERSION_NODE = "Baked Part"             # presence marks an up-to-date group
 
 
 def _value_node(ng, name, default):
@@ -108,6 +108,8 @@ def _build_relight_group(ng):
         iface.new_socket("Alpha", in_out="INPUT", socket_type="NodeSocketFloat").default_value = 1.0
     if "BSDF" not in have:
         iface.new_socket("BSDF", in_out="OUTPUT", socket_type="NodeSocketShader")
+    if "Baked" not in have:             # the light that is in the photo already: projector_eevee leaves it alone
+        iface.new_socket("Baked", in_out="OUTPUT", socket_type="NodeSocketColor")
     nodes, links = ng.nodes, ng.links
     n_in = nodes.new("NodeGroupInput")
     n_out = nodes.new("NodeGroupOutput")
@@ -282,6 +284,16 @@ def _build_relight_group(ng):
     mixsh = xray
     n_out.location = (1250, 0)
     links.new(mixsh.outputs[0], n_out.inputs["BSDF"])
+    share = nodes.new("ShaderNodeMath")
+    share.operation = "MULTIPLY"
+    links.new(vals["Baked Light"].outputs[0], share.inputs[0])
+    links.new(n_in.outputs["Alpha"], share.inputs[1])
+    baked = nodes.new("ShaderNodeVectorMath")
+    baked.operation = "SCALE"
+    baked.name = baked.label = GROUP_VERSION_NODE
+    links.new(color.outputs[2], baked.inputs[0])
+    links.new(share.outputs[0], baked.inputs["Scale"])
+    links.new(baked.outputs[0], n_out.inputs["Baked"])
     from .node_layout import arrange
     arrange(ng)
     return ng
@@ -357,7 +369,8 @@ def _build_clip_group(ng):
 def surface_target(nt, include_poly=True, behind_xray=True):
     """Socket a material's final shader should feed: the polygon clip mix,
     else the viewport-region clip mix, else the Material Output surface.
-    The X-ray and clay groups sit in front of that socket: a shader goes behind them (their Shader input)."""
+    The terrain blending mix and the X-ray, clay and projector groups sit in front of that socket: a shader goes
+    behind them (their Shader input)."""
     tgt = None
     if include_poly:
         from .overlays import POLY_MIX
@@ -372,11 +385,16 @@ def surface_target(nt, include_poly=True, behind_xray=True):
         out = next((n for n in nt.nodes if n.type == "OUTPUT_MATERIAL"), None)
         tgt = out.inputs["Surface"] if out is not None else None
     if behind_xray:                  # and behind the back-face colour: a shader swapped in goes under both
+        from .blend import MIX as BLEND
         from .clay import NODE as CLAY
+        from .projector_eevee import NODE as PROJECTOR
         from .xray import NODE
         while tgt is not None and tgt.links:
             front = tgt.links[0].from_node
-            if front.name not in (CLAY, NODE, BACKFACE_GROUP) or "Shader" not in front.inputs:
+            if front.name == BLEND:
+                tgt = front.inputs[2]
+                continue
+            if front.name not in (CLAY, NODE, BACKFACE_GROUP, PROJECTOR) or "Shader" not in front.inputs:
                 break
             tgt = front.inputs["Shader"]
     return tgt
@@ -626,6 +644,8 @@ def apply_relight(mat) -> bool:
     if alpha is not None:
         nt.links.new(alpha, grp.inputs["Alpha"])
     nt.links.new(grp.outputs["BSDF"], surface_target(nt))
+    from .projector_eevee import link_baked
+    link_baked(nt)
     if recolor:
         apply_metadata(mat)
     return True

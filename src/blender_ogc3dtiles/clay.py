@@ -81,9 +81,13 @@ def insert(mat, mesh: bool = True) -> bool:
         return False
     from .blend import MIX
     from .materials import surface_target
+    from .projector_eevee import NODE as PROJECTOR
+    from .projector_eevee import link_baked
     tgt = surface_target(nt, behind_xray=False)
     if tgt is not None and tgt.links and tgt.links[0].from_node.name == MIX:
         tgt = tgt.links[0].from_node.inputs[2]
+    if tgt is not None and tgt.links and tgt.links[0].from_node.name == PROJECTOR:
+        tgt = tgt.links[0].from_node.inputs[0]       # the projected picture falls on the clay
     if tgt is None:
         return False
     node = nt.nodes.new("ShaderNodeGroup")
@@ -95,6 +99,7 @@ def insert(mat, mesh: bool = True) -> bool:
     if tgt.links:
         nt.links.new(tgt.links[0].from_socket, node.inputs["Shader"])
     nt.links.new(node.outputs["Shader"], tgt)
+    link_baked(nt)
     return True
 
 
@@ -109,6 +114,8 @@ def remove(mat) -> bool:
     if src is not None:
         for t in targets:
             nt.links.new(src, t)
+        from .projector_eevee import link_baked
+        link_baked(nt)
     return True
 
 

@@ -1060,6 +1060,7 @@ REQUEST_POOL = 64     # requests on up to that many threads of their own, in the
 #                       C++, no Python thread per request) when the wheel has one; 0: off. See the Performance page
 KEEP_GIL = True       # Tileset.load_tiles keeps Python's lock from its first hand-over to its last, when the wheel
 #                       can (load_tiles(keep_gil=)); False: taken and let go for each tile, as older wheels do
+RETRIES = True        # a request that fails for a reason that may pass is asked again (asset_fixes.make_retry_accessor)
 _POOLS = []           # the binding's request pools of this process (requests_in_flight)
 _LOCK_HANDLE = []     # keeps the cache lock file open for the process lifetime
 
@@ -1145,6 +1146,8 @@ def _shared_externals(cs, cache_dir, max_loads):
         _POOLS.append(inner)
     elif NETWORK_THREADS:
         inner = asset_fixes.make_network_threads_accessor(cs, inner, int(NETWORK_THREADS))
+    if RETRIES:
+        inner = asset_fixes.make_retry_accessor(cs, inner)
     if cache_dir:
         # tilesets on a NAS: served with an ETag so the cache below keeps them
         inner = asset_fixes.make_network_file_accessor(cs, inner)

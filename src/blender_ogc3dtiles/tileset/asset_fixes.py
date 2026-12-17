@@ -22,6 +22,7 @@ import json
 import os
 import re
 import threading
+import time
 import zlib
 from urllib.parse import unquote_to_bytes
 
@@ -354,4 +355,136 @@ def make_network_threads_accessor(cs, inner, threads: int):
 
     accessor = NetworkThreads()
     _KEEP.extend((accessor, tp, system))    # alive as long as cesium-native may call
+    return accessor
+
+
+# ── failed requests asked again ──────────────────────────────────────────────
+# cesium-native asks for a tile once. After a lost connection or a 503 the tile is Failed for good, and a Failed
+# tile counts as loaded and empty: it replaces its parent with a hole that stays until the stream is started
+# again. So a request that fails for a reason that may pass is asked again here, under the cache, with longer and
+# longer waits. The binding has this in C++ from its v0.67 wheels (RetryAssetAccessor, same rules); with an older
+# one, a thread looks at the requests in flight every few milliseconds: a Python callback on the future would be
+# dropped by a thread without Python's lock (see make_accessor), and a waiting thread per request costs more.
+RETRY_STATUS = frozenset((0, 408, 425, 429, 500, 502, 503, 504))
+RETRY_ATTEMPTS = 4
+RETRY_FIRST_S, RETRY_MAX_S = 0.5, 30.0
+RETRY_POLL_S = 0.004
+
+
+def retry_delay(attempts: int, headers=None) -> float:
+    """Seconds before the next attempt, after ``attempts`` of them: doubled each time, or the server's
+    Retry-After when it is a number of seconds and longer."""
+    wait = RETRY_FIRST_S * 2.0 ** (attempts - 1)
+    try:
+        wait = max(wait, float(_header(headers, "retry-after") or 0.0))
+    except ValueError:                               # an HTTP date
+        pass
+    return min(wait, RETRY_MAX_S)
+
+
+class _Retrier:
+    """The thread behind make_retry_accessor: requests in flight, and those that wait for their next attempt."""
+
+    def __init__(self, inner):
+        self.inner, self.retries = inner, 0
+        self.wake = threading.Condition()
+        self.new: list = []
+        self.thread = None
+
+    def add(self, *job) -> None:
+        with self.wake:
+            self.new.append(job)
+            if self.thread is None:
+                self.thread = threading.Thread(target=self._run, name="ogc3d-retry", daemon=True)
+                self.thread.start()
+            self.wake.notify()
+
+    def _run(self) -> None:
+        flying, waiting = [], []                     # (future, attempts, system, url, headers, promise); (when, job)
+        while True:
+            with self.wake:
+                while not (self.new or flying or waiting):
+                    self.wake.wait()
+                flying += self.new
+                self.new = []
+                if not flying and waiting:           # nothing to look at before the next attempt is due
+                    self.wake.wait(max(0.0, min(w[0] for w in waiting) - time.monotonic()))
+            still = []
+            for job in flying:
+                try:
+                    if not job[0].is_ready():
+                        still.append(job)
+                        continue
+                except Exception:                    # noqa: BLE001
+                    pass
+                again = self._settle(job)
+                if again is not None:
+                    waiting.append(again)
+            flying = still
+            if waiting:
+                now = time.monotonic()
+                due = [w[1] for w in waiting if w[0] <= now]
+                waiting = [w for w in waiting if w[0] > now]
+                for _f, attempts, system, url, headers, promise in due:
+                    self.retries += 1
+                    try:
+                        flying.append((self.inner.get(system, url, headers), attempts + 1, system, url, headers,
+                                       promise))
+                    except Exception as exc:         # noqa: BLE001
+                        promise.reject(str(exc))
+            if flying:
+                time.sleep(RETRY_POLL_S)
+
+    def _settle(self, job):
+        """A request that came back: handed on (None), or (when to ask again, job)."""
+        future, attempts, _system, _url, _headers, promise = job
+        request = status = answer = None
+        problem = ""
+        try:
+            request = future.wait()
+            response = request.response
+            status = response.status_code if response is not None else 0
+            if status in RETRY_STATUS:
+                answer = dict(response.headers) if response is not None else None
+        except Exception as exc:                     # noqa: BLE001
+            problem = str(exc) or "request failed"
+        if attempts < RETRY_ATTEMPTS and (request is None or status in RETRY_STATUS):
+            return time.monotonic() + retry_delay(attempts, answer), job
+        try:
+            if request is None:
+                promise.reject(problem)
+            else:
+                promise.resolve(request)
+        except Exception as exc:                     # noqa: BLE001
+            print(f"[3DTiles] a request could not be handed on: {exc}")
+        return None
+
+
+def make_retry_accessor(cs, inner):
+    """``inner`` with the GET requests that fail for a reason that may pass asked again."""
+    aio = cs.async_
+    native = getattr(aio, "RetryAssetAccessor", None)
+    if native is not None:
+        return native(inner, RETRY_ATTEMPTS, RETRY_FIRST_S, RETRY_MAX_S)
+    retrier = _Retrier(inner)
+
+    class RetryAccessor(aio.IAssetAccessor):
+        def get(self, async_system, url, headers):
+            future = inner.get(async_system, url, headers)
+            if not url.startswith("http"):
+                return future
+            promise = async_system.create_promise_asset_request()
+            out = promise.future
+            retrier.add(future, 1, async_system, url, dict(headers), promise)
+            return out
+
+        def request(self, async_system, verb, url, headers, payload):
+            return inner.request(async_system, verb, url, headers, payload)
+
+        def tick(self):
+            inner.tick()
+
+    accessor = RetryAccessor()
+    accessor.retrier = retrier
+    _KEEP.append(accessor)
     return accessor

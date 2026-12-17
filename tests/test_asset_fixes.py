@@ -1,5 +1,7 @@
 """Tileset JSON fix: tiles without content refine to their children."""
 import json
+import threading
+from types import SimpleNamespace
 
 from blender_ogc3dtiles.tileset import asset_fixes
 
@@ -73,3 +75,62 @@ def test_serve_file_etag_and_304(tmp_path):
     status2, _c, headers2, _d = serve_file(str(f), headers["ETag"])
     assert status2 == 200 and headers2["ETag"] != headers["ETag"]
     assert serve_file(str(tmp_path / "missing.json"), None)[0] == 404
+
+
+class _Future:
+    def __init__(self, answer):
+        self.answer = answer
+
+    def is_ready(self):
+        return True
+
+    def wait(self):
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return self.answer
+
+
+class _Promise:
+    def __init__(self):
+        self.done, self.value, self.error = threading.Event(), None, None
+        self.future = _Future(None)
+
+    def resolve(self, value):
+        self.value = value
+        self.done.set()
+
+    def reject(self, error):
+        self.error = error
+        self.done.set()
+
+
+def _asked(monkeypatch, *answers):
+    """What a request comes to when the server gives these answers in turn: (its status or error, times asked)."""
+    monkeypatch.setattr(asset_fixes, "RETRY_FIRST_S", 0.001)
+    left = [a if isinstance(a, Exception)
+            else SimpleNamespace(response=SimpleNamespace(status_code=a, headers={})) for a in answers]
+    n = []
+
+    class Inner:
+        def get(self, system, url, headers):
+            n.append(url)
+            return _Future(left.pop(0))
+
+    inner, promise = Inner(), _Promise()
+    asset_fixes._Retrier(inner).add(inner.get(None, "http://x/a", {}), 1, None, "http://x/a", {}, promise)
+    assert promise.done.wait(5)
+    return (promise.error if promise.value is None else promise.value.response.status_code), len(n)
+
+
+def test_a_request_that_may_pass_is_asked_again(monkeypatch):
+    assert _asked(monkeypatch, 503, RuntimeError("no connection"), 200) == (200, 3)
+    assert _asked(monkeypatch, 404, 200) == (404, 1)
+    assert _asked(monkeypatch, 503, 503, 503, 503, 200) == (503, 4)
+    assert _asked(monkeypatch, *[RuntimeError("down")] * 4) == ("down", 4)
+
+
+def test_retry_delay_doubles_and_follows_the_server():
+    assert [asset_fixes.retry_delay(n) for n in (1, 2, 3)] == [0.5, 1.0, 2.0]
+    assert asset_fixes.retry_delay(1, {"Retry-After": "7"}) == 7.0
+    assert asset_fixes.retry_delay(1, {"Retry-After": "900"}) == asset_fixes.RETRY_MAX_S
+    assert asset_fixes.retry_delay(1, {"Retry-After": "Fri, 18 Dec 2026 10:00:00 GMT"}) == 0.5

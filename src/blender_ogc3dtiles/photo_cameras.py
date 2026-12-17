@@ -38,6 +38,7 @@ MARK = "ogc3d_photos_origin"          # the scene origin the Empty was placed fo
 SOURCE = "ogc3d_photos_source"        # the platform scene's API address, or the COLMAP folder
 PHOTO = "ogc3d_photo_id"              # on a camera: the media id (platform) or the image's name (COLMAP)
 SIZE = "ogc3d_photo_size"             # on a camera: (width, height) of the picture
+DARK = "OGC3D Dark"                   # the world of Show the Projection
 KEEP = "keep_picture"                 # on a camera: its picture stays when another photo is looked through
 PICTURE = "ogc3d_photo"               # on an image this file loaded: the photo's id
 FRAME = "ogc3d_photos_frame"          # on the Empty: its place on the Earth is in its parent inverse
@@ -568,6 +569,36 @@ class OGC3D_OT_PhotoProjector(Operator):
         return {"FINISHED"}
 
 
+class OGC3D_OT_PhotoProjectionView(Operator):
+    """Set the scene so that the projected picture is all there is to see: Cycles, pale clay tiles, a dark world (the
+    scene's own is kept in the file), the pictures of the camera view off, and this view on Rendered"""
+    bl_idname = "ogc3dtiles.photo_projection_view"
+    bl_label = "Show the Projection"
+    bl_options = {"REGISTER", "UNDO"}
+
+    def execute(self, context):
+        scene, props = context.scene, context.scene.ogc3dtiles
+        scene.render.engine = "CYCLES"
+        props.photo_show = False
+        props.clay_color = (0.9, 0.9, 0.9)
+        bpy.ops.ogc3dtiles.material_look(look="CLAY")
+        if scene.world is None or scene.world.name != DARK:
+            if scene.world is not None:
+                scene.world.use_fake_user = True
+            world = bpy.data.worlds.get(DARK) or bpy.data.worlds.new(DARK)
+            world.use_nodes = True
+            node = next((n for n in world.node_tree.nodes if n.type == "BACKGROUND"), None)
+            if node is not None:
+                node.inputs[0].default_value = (0.03, 0.03, 0.04, 1.0)
+            scene.world = world
+        for area in context.screen.areas if context.screen else ():
+            if area.type == "VIEW_3D":
+                shading = area.spaces.active.shading
+                shading.type = "RENDERED"
+                shading.use_scene_lights_render = shading.use_scene_world_render = True
+        return {"FINISHED"}
+
+
 class OGC3D_PT_PhotoCameras(Panel):
     bl_space_type = "VIEW_3D"
     bl_region_type = "UI"
@@ -616,12 +647,9 @@ class OGC3D_PT_PhotoCameras(Panel):
                 row.prop(light.data, "energy", text="Projector")
                 row.prop(light, "hide_viewport", text="", emboss=False)
                 row.operator("ogc3dtiles.photo_projector", text="", icon="X").remove = True
-                if context.scene.render.engine != "CYCLES":
-                    col.label(text="The projector needs Cycles", icon="INFO")
+                col.operator("ogc3dtiles.photo_projection_view", icon="SHADING_RENDERED")
         if empty is not None and empty.get(SET):     # its own location, as on a dataset's Empty
-            off = self.layout.column(align=True)
-            for i, label in enumerate(("Offset East", "North", "Height")):
-                off.prop(empty, "location", index=i, text=label)
+            self.layout.prop(empty, "location", index=2, text="Height Offset")
         if photo:
             box = self.layout.column(align=True)
             for key, label in (("photo_date", "Date"), ("photo_credits", "Credits")):
@@ -630,7 +658,8 @@ class OGC3D_PT_PhotoCameras(Panel):
 
 
 _CLASSES = (OGC3D_OT_PhotosFromPlatform, OGC3D_OT_PhotosFromColmap, OGC3D_OT_PhotoLookThrough,
-            OGC3D_OT_PhotoLoadPictures, OGC3D_OT_PhotoProjector, OGC3D_PT_PhotoCameras)
+            OGC3D_OT_PhotoLoadPictures, OGC3D_OT_PhotoProjector, OGC3D_OT_PhotoProjectionView,
+            OGC3D_PT_PhotoCameras)
 
 
 def register():

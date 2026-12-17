@@ -72,6 +72,19 @@ from the smooth ones to the flat ones, and 26 % on a welded I3S photomesh. On 3d
 4 %, on round and many-sided buildings.
 Most photogrammetry in the library has no normals; some marks its material `KHR_materials_unlit`, which the
 add-on still draws as a lit Principled BSDF with the texture as emission, so the normals still show.
+Before smooth normals are worked out, `native_mesh._smooth_ready` (17 December 2026):
+
+- joins the vertices a texture seam keeps twice. UVs are per face corner in Blender, so the texture keeps its seams.
+  Over Paris on Google Photorealistic (230 tiles, 652,000 triangles), 72 % of the open edges were such seams, and
+  each side was shaded as if the surface ended there. A tile also ends up with 55 % fewer vertices;
+- turns back the triangles wound against most of their neighbours. Their normal pointed to the other side, so the
+  50 degrees rule shaded them alone: a darker triangle on a smooth wall. Simplified and folded photogrammetry has some;
+- and splits a triangle whose shared normal would end 80 degrees or more from its own, after a run of gentle
+  folds (`_against_own_side`): 47 triangles of the 652,000 were past 90 degrees after the joining, 7 with the split.
+
+It costs about 1.5 ms a tile (median) on a load thread. A tile's own normals are left as they
+are, unless *Normals* in Nodes: Material says to recompute them (`native_mesh.NORMALS`).
+
 `native_mesh.FLAT_WITHOUT_NORMALS` (`"never"`, `"untextured"`, `"always"`) switches the rule.
 
 ### What it costs

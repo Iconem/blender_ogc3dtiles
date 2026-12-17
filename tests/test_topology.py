@@ -53,3 +53,60 @@ def test_shading_switch(monkeypatch):
     monkeypatch.setattr(nm, "FLAT_WITHOUT_NORMALS", "always")
     p = _payload(3.0)
     assert p["shade_flat"] is True and "sharp_edge" not in p
+
+
+def _wall(n=4):
+    """A flat wall of n by n squares, every triangle with corners of its own (seams everywhere)."""
+    g = np.array([[x, 0, z] for z in range(n + 1) for x in range(n + 1)], dtype=np.float64)
+    F = []
+    for j in range(n):
+        for i in range(n):
+            a = j * (n + 1) + i
+            F += [(a, a + 1, a + n + 2), (a, a + n + 2, a + n + 1)]
+    F = np.array(F, np.int32)
+    return g[F.ravel()], np.arange(F.size, dtype=np.int32).reshape(-1, 3), g[F.ravel()][:, (0, 2)].astype(np.float32)
+
+
+def _side(p):
+    V, F = p["verts"], np.asarray(p["faces"])
+    return np.sign(np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]])[:, 1])
+
+
+def test_seams_joined():
+    V, F, uv = _wall()
+    p = nm.finalize_payload({"verts": V, "faces": F, "uvs": uv, "materials": [{"image": 0}], "faces_checked": True})
+    assert len(p["verts"]) == 25 and len(p["faces"]) == 32
+    corner = (p["verts"] + p["offset"])[np.asarray(p["faces"]).ravel()][:, (0, 2)]
+    assert np.allclose(corner, p["uvs"])                     # each corner kept its own texture coordinates
+    ids = np.repeat(np.arange(32), 3).astype(np.int32)       # a feature per face: no two corners are the same
+    q = nm.finalize_payload({"verts": V, "faces": F, "materials": [{"image": 0}],
+                             "features": {"feature_id": ids, "table": {}}})
+    assert len(q["verts"]) == len(q["features"]["feature_id"]) == 96
+    own = nm.finalize_payload({"verts": V, "faces": F, "materials": [{"image": 0}],
+                               "normals": np.tile(np.float32((0, 0, 1)), (96, 1))})
+    assert len(own["verts"]) == 96                           # its own normals: left as it is
+
+
+def test_faces_wound_backwards_are_turned():
+    V, F, uv = _wall()
+    for wrong in ([13], [12, 13], [5, 13, 20]):              # alone, two side by side, several
+        G, w = F.copy(), uv.copy()
+        for f in wrong:
+            G[f] = G[f][[0, 2, 1]]
+            w[3 * f + 1], w[3 * f + 2] = uv[3 * f + 2], uv[3 * f + 1]
+        p = nm.finalize_payload({"verts": V, "faces": G, "uvs": w, "materials": [{"image": 0}]})
+        side = _side(p)
+        assert (side == side[0]).all(), wrong
+        assert not p["sharp_edge"].any()
+        assert np.allclose((p["verts"] + p["offset"])[np.asarray(p["faces"]).ravel()][:, (0, 2)], p["uvs"])
+
+
+def test_normals_choice(monkeypatch):
+    V, F, _uv = _wall()
+    n = np.tile(np.float32((0, 0, 1)), (96, 1))
+    monkeypatch.setattr(nm, "NORMALS", "SMOOTH")
+    p = nm.finalize_payload({"verts": V, "faces": F, "normals": n, "materials": []})
+    assert p["normals"] is None and "shade_flat" not in p and len(p["verts"]) == 25
+    monkeypatch.setattr(nm, "NORMALS", "FLAT")
+    p = nm.finalize_payload({"verts": V, "faces": F, "normals": n, "materials": [{"image": 0}]})
+    assert p["normals"] is None and p["shade_flat"] is True

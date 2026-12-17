@@ -43,7 +43,11 @@ dataset made for Blender. The figures are on the [Performance](/dev/performance)
 - **Normals**: most photogrammetry, Google Photorealistic 3D Tiles included, comes without normals,
   and Blender computes them. The skirt that hangs around each tile to hide cracks used to bend them
   along the tile's edges, so every tile shaded like a pillow. Edges sharper than 50 degrees now split
-  the normals. The picture above shows the sea off Nice in the Solid view, before and after.
+  the normals. The picture above shows the sea off Nice in the Solid view, before and after. Two more
+  things are mended as a tile loads: the shading goes on across texture seams, and a triangle wound against
+  its neighbours is turned back instead of showing as a darker facet on a smooth wall. Where the surface really
+  folds over itself, the fold stays. *Normals* in Nodes: Material
+  [chooses](/features/nodes-material) between the tiles' own normals and recomputed ones.
 - **Lighting**: photogrammetry carries its light in its textures.
   [Nodes: Material Shader](/features/nodes-material) mixes it with Blender's lamps.
 - **Edges and relief**: [Nodes: Compositor](/features/nodes-compositor) adds creases, ambient

@@ -37,7 +37,7 @@ from ..node_writes import differs, put
 from ..tileset.origin import origin_lla
 from ..tileset.traversal import Tile, TileState, mat_mul, mat_translation
 
-USER_AGENT = "blender-ogc3dtiles/0.6.12"     # keep in step with blender_manifest.toml
+USER_AGENT = "blender-ogc3dtiles/0.6.13"     # keep in step with blender_manifest.toml
 TIMEOUT_S = 30
 COLLECTION_NAME = "3D Tiles"
 TILESETS_NAME = "Tilesets"                   # 3D Tiles / Tilesets: every tileset's collection
@@ -1846,7 +1846,7 @@ def _swap_image(img, ip: dict) -> None:
 
     The image is tagged, at 0.3 ms per tile at the next draw: EEVEE reads the new bytes without it, Cycles keeps
     the picture it has for that datablock, and the tile shows the texture of the one the pool object had before
-    (0.6.12 and earlier, in the viewport and in renders with Persistent Data)."""
+    (0.6.13 and earlier, in the viewport and in renders with Persistent Data)."""
     data = ip["data"]
     img.pack(data=data, data_len=len(data))
     img.buffers_free()

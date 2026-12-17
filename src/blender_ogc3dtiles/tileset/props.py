@@ -208,6 +208,18 @@ def _on_backface_mode(self, context):
         print(f"[3DTiles] backface mode: {e}")
 
 
+def _on_tile_normals(self, context):
+    """The load threads read native_mesh.NORMALS; the tiles already there are loaded again."""
+    try:
+        from . import native_mesh
+        native_mesh.NORMALS = self.tile_normals
+        from ..ui import _state
+        if _state["streams"]:
+            bpy.ops.ogc3dtiles.reload_tiles()
+    except Exception as e:                        # noqa: BLE001
+        print(f"[3DTiles] tile normals: {e}")
+
+
 def _on_backface_color(self, context):
     try:
         from .. import materials
@@ -1086,10 +1098,10 @@ class TilesSceneProps(PropertyGroup):
         default=8.0, min=0.0, max=200.0,
     )
     cycles_refresh_s: FloatProperty(
-        name="Cycles viewport: new tiles every (s)",
+        name="Cycles viewport: first wait for new tiles (s)",
         description="Cycles starts its picture again at every change. In a Cycles viewport with the view at rest, the "
-                    "tiles that finish loading go in together, this often, so that the picture has time to clear in "
-                    "between. 0: as they come",
+                    "tiles that finish loading go in together: after this long, then each wait twice the one before, "
+                    "and the rest at once when everything is loaded. Loading is not slowed down. 0: as they come",
         default=4.0, min=0.0, soft_max=15.0, max=60.0, precision=1,
     )
     gather_ms: FloatProperty(
@@ -1457,6 +1469,19 @@ class TilesSceneProps(PropertyGroup):
                     "material so Material Preview and Rendered clip too (EEVEE ignores "
                     "the region itself); follows Alt+B on / off while enabled",
         default=True, update=_on_clip_materials,
+    )
+    tile_normals: EnumProperty(
+        name="Normals",
+        description="The normals mesh tiles are shaded with. A change loads the tiles again",
+        items=[
+            ("TILE", "From the tiles", "The tiles' own normals. Tiles without normals get smooth ones (flat ones when "
+                                       "they have no texture either, as buildings do)"),
+            ("SMOOTH", "Recompute, smooth", "Leave out the tiles' own normals and work them out from the faces: smooth, "
+                                            "split at edges sharper than 50 degrees"),
+            ("FLAT", "Recompute, flat", "Each face shaded by its own normal, as it is: the borders between tiles do not "
+                                        "show, the triangles do"),
+        ],
+        default="TILE", update=_on_tile_normals,
     )
     backface_mode: EnumProperty(
         name="Faces",

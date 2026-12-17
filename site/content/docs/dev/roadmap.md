@@ -84,9 +84,10 @@ Left to do:
 - [ ] Other CRS than the UTM zones of WGS 84, and heights above the geoid.
 - [ ] COLMAP binary models (`.bin`), and lens distortion.
 - [x] The picture projected onto the tiles from its camera, in Cycles ([Projector](/features/labs#projector),
-  17 December 2026). In EEVEE it would take a projection in the tiles' material.
-- [ ] An east and north offset stored with the platform's scenes, beside the height: the Sacré-Cœur scan stands
-  2.4 m south of Google's church, and is put right by hand for now.
+  17 December 2026).
+- [ ] The projector in EEVEE, which has no textures in lights: the picture projected in the tiles' material, lit by a
+  white spot for the shadows.
+- [ ] The Sacré-Cœur scan moved 2.38 m north on the platform: it stands 2.4 m south of Google's church.
 
 ## Features parked for later
 

@@ -1333,9 +1333,12 @@ def finalize_payload(payload, topology=True, textures=True):
     payload["point_spacing"] = spacing
     BETWEEN_STEPS()
     _drop_degenerate(payload)
+    if NORMALS != "TILE" and not payload.get("points"):
+        payload["normals"] = None
     _unit_normals(payload)
     _shading(payload)
     if topology:
+        _smooth_ready(payload)
         _topology(payload)
         BETWEEN_STEPS()
     _splat_ready(payload)
@@ -1446,8 +1449,143 @@ def _shading(payload) -> None:
     F = payload.get("faces")
     if F is None or payload.get("points") or not len(F) or payload.get("normals") is not None:
         return
-    if FLAT_WITHOUT_NORMALS == "always" or (FLAT_WITHOUT_NORMALS == "untextured" and not _textured(payload)):
+    if NORMALS == "SMOOTH":
+        return
+    if NORMALS == "FLAT" or FLAT_WITHOUT_NORMALS == "always" or (FLAT_WITHOUT_NORMALS == "untextured" and not _textured(payload)):
         payload["shade_flat"] = True
+
+
+# A tile without normals that Blender shades smooth: Blender averages the faces around each vertex, so it has to
+# know which faces meet. Two things in a tile hide it (measured on Google Photorealistic over Paris, 230 tiles):
+# * where its texture has a seam, the tile holds the same corner twice, once per side: 72 % of the open edges. Each
+#   side was shaded as if the surface ended there;
+# * a triangle wound against its neighbours, folded by the photogrammetry or by a simplification. Its normal points
+#   to the other side, so it passed for a sharp fold and was shaded alone: a darker triangle on a smooth wall.
+JOIN_SEAMS = True
+NORMALS = "TILE"            # "TILE": the tile's own when it has some; "SMOOTH": always worked out; "FLAT" (props)
+_HASH = np.array((0x9E3779B97F4A7C15, 0xC2B2AE3D27D4EB4F, 0x165667B19E3779F9), dtype=np.uint64)
+
+
+def _row_hash(columns):
+    """One 64-bit number per row of the arrays, the same for equal rows."""
+    h = np.zeros(len(columns[0]), dtype=np.uint64)
+    for c in columns:
+        c = np.asarray(c).reshape(len(h), -1)
+        if c.dtype.kind == "f":
+            c = (c.astype(np.float32, copy=False) + np.float32(0.0)).view(np.uint32)    # -0.0 is 0.0
+        for k in range(c.shape[1]):
+            h += c[:, k].astype(np.uint64)
+            h *= _HASH[k % 3]
+            h ^= h >> np.uint64(29)
+    return h
+
+
+def _join_seams(payload) -> None:
+    """Vertices at the same place made one. The UVs are per face corner, so the texture keeps its seams. Two
+    vertices that differ by a colour, a property or a feature stay two."""
+    V = payload["verts"]
+    n = len(V)
+    per_vertex = [V]
+    if payload.get("colors") is not None:
+        per_vertex.append(payload["colors"])
+    columns = payload.get("vertex_columns") or {}
+    per_vertex.extend(columns.values())
+    features = payload.get("features")
+    if features is not None:
+        per_vertex.append(features["feature_id"])
+    if any(len(c) != n for c in per_vertex):
+        return
+    _u, first, where = np.unique(_row_hash(per_vertex), return_index=True, return_inverse=True)
+    if len(first) == n:
+        return
+    payload["verts"] = np.ascontiguousarray(np.take(V, first, axis=0))
+    payload["faces"] = np.take(where.reshape(-1), payload["faces"]).astype(np.intc, copy=False)
+    if payload.get("colors") is not None:
+        payload["colors"] = np.ascontiguousarray(np.asarray(payload["colors"])[first])
+    if columns:
+        payload["vertex_columns"] = {k: np.ascontiguousarray(np.asarray(c)[first]) for k, c in columns.items()}
+    if features is not None:
+        payload["features"] = {**features, "feature_id": np.ascontiguousarray(features["feature_id"][first])}
+    payload["faces_checked"] = False            # a sliver may have lost a corner: _drop_degenerate looks again
+
+
+def _turn_back(payload, passes: int = 3) -> int:
+    """Triangles wound against most of their neighbours, wound the other way, with their corners' UVs. Two faces
+    that agree go through their common edge in opposite directions. Returns how many were turned."""
+    F = np.asarray(payload["faces"])
+    if len(F) < 3 or len(payload["verts"]) >= 1 << 31:
+        return 0
+    a = F.astype(np.int64)
+    b = np.roll(a, -1, axis=1)
+    up = (a < b).ravel()
+    key = (np.minimum(a, b) << 32 | np.maximum(a, b)).ravel()
+    order = np.argsort(key, kind="stable")
+    ks = key[order]
+    start = np.flatnonzero(np.concatenate(([True], ks[1:] != ks[:-1])))
+    two = start[np.diff(np.append(start, len(ks))) == 2]
+    c1, c2 = order[two], order[two + 1]
+    against = up[c1] == up[c2]
+    if not against.any():
+        return 0
+    f1, f2 = c1 // 3, c2 // 3
+    turned = np.zeros(len(F), dtype=bool)
+    for _ in range(passes):
+        bad = np.bincount(f1[against], minlength=len(F)) + np.bincount(f2[against], minlength=len(F))
+        all_ = np.bincount(f1, minlength=len(F)) + np.bincount(f2, minlength=len(F))
+        worst = (bad >= 2) & (2 * bad > all_)
+        # two such faces side by side: one at a time, or they would only swap roles
+        worst[np.maximum(f1, f2)[worst[f1] & worst[f2] & against]] = False
+        if not worst.any():
+            break
+        turned ^= worst
+        against ^= worst[f1] ^ worst[f2]
+    n = int(turned.sum())
+    if n:
+        F = F.copy()
+        F[turned] = F[turned][:, (0, 2, 1)]
+        payload["faces"] = F
+        i = np.flatnonzero(turned) * 3
+
+        def swap(uv):
+            if uv is None or len(uv) != len(F) * 3:
+                return uv
+            uv = np.array(uv)
+            uv[i + 1], uv[i + 2] = uv[i + 2], uv[i + 1].copy()
+            return uv
+        payload["uvs"] = swap(payload.get("uvs"))
+        if payload.get("overlay_uvs"):
+            payload["overlay_uvs"] = {tid: swap(uv) for tid, uv in payload["overlay_uvs"].items()}
+    return n
+
+
+def _smooth_ready(payload) -> None:
+    """What a tile without normals needs before Blender works them out (see above)."""
+    F = payload.get("faces")
+    if (not JOIN_SEAMS or F is None or not len(F) or payload.get("points") or payload.get("normals") is not None
+            or payload.get("shade_flat") or payload.get("vertex_part") is not None
+            or payload.get("voxels") is not None):
+        return
+    _join_seams(payload)
+    _drop_degenerate(payload)
+    if len(payload["faces"]):
+        _turn_back(payload)
+
+
+def _against_own_side(V, F, fn, sharp, corner_edge) -> None:
+    """Edges of the triangles that a run of gentle folds would shade from the wrong side, marked sharp: each fold is
+    under SKIRT_SHARP_DEG, but the normal shared around a vertex ends up 80 degrees or more from the triangle's own.
+    (A vertex with sharp edges has several normals; the one worked out here is of all its faces, near enough.)"""
+    P = np.take(np.asarray(V, dtype=np.float32), F, axis=0)
+    e = np.roll(P, -1, axis=1) - P
+    e /= np.maximum(np.linalg.norm(e, axis=2, keepdims=True), 1e-20)
+    angle = np.arccos(np.clip(-np.einsum("ijk,ijk->ij", e, np.roll(e, 1, axis=1)), -1.0, 1.0)).ravel()
+    flat = F.ravel()
+    n = np.stack([np.bincount(flat, weights=angle * np.repeat(fn[:, k], 3), minlength=len(V)) for k in range(3)], 1)
+    n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-20)
+    cos = np.einsum("ijk,ik->ij", np.take(n, F, axis=0), fn)
+    wrong = (cos < 0.17).any(axis=1) & (fn != 0).any(axis=1)
+    if wrong.any():
+        sharp[corner_edge.reshape(-1, 3)[wrong].ravel()] = True
 
 
 def _textured(payload) -> bool:
@@ -1531,6 +1669,7 @@ def _topology(payload) -> None:
         fn = _face_normals(V, a)
         cos = np.einsum("ij,ij->i", np.take(fn, c1 // 3, axis=0), np.take(fn, c2 // 3, axis=0))
         sharp[two] = cos < np.cos(np.radians(SKIRT_SHARP_DEG))
+        _against_own_side(V, a, fn, sharp, corner_edge)
     payload["sharp_edge"] = sharp
 
 

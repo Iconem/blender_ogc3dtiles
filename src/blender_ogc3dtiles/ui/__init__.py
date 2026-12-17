@@ -1219,6 +1219,8 @@ def _start_item(scene, props, item) -> dict:
 def _start_stream(scene, props, st, choice, cache) -> None:
     st["cache_mb"] = props.native_cache_mb          # the size this stream runs with (it applies at Start)
     from ..tileset import native_backend as _nb     # the preference, read here too: a value set from Python
+    from ..tileset import native_mesh as _nm
+    _nm.NORMALS = getattr(props, "tile_normals", "TILE")         # a file opened with another choice
     _nb.COARSE_GRID = bool(addon_pref("coarse_grid", True))      # does not call its update
     backend = make_backend(choice, max_sse=st["max_sse"] * _state.get("cap_factor", 1.0),
                            max_tiles=props.max_loaded_tiles,
@@ -2031,6 +2033,7 @@ def stream_tick(context) -> bool:
     changed = _sync_streams(scene, props, now)
     _update_view(scene, props)
     _state["cycles_view"] = not _io.RENDER_NOW[0] and _cycles_viewport()
+    _state["cycles_go"] = _cycles_turn(props, now)
     loaded = pending = visible = 0
     for st in _state["streams"].values():
         if st.get("datasets"):
@@ -2835,6 +2838,37 @@ def _cycles_viewport() -> bool:
     return False
 
 
+CYCLES_QUIET_S = 1.0        # nothing left to load for this long: the Cycles viewport gets all that is there
+CYCLES_STEP_MS = 600.0      # and a batch goes in one long step: every step of it would restart the picture
+
+
+def _cycles_turn(props, now) -> bool:
+    """Whether this step may change the tiles Blender shows, for a Cycles viewport at rest. Cycles starts its picture
+    again at every change, so the tiles wait for one another: a first batch after ``cycles_refresh_s``, then each
+    wait twice the one before, and whatever is left at once when nothing more is loading. cesium-native goes on
+    loading meanwhile. One answer for every tileset: they change together."""
+    every = float(getattr(props, "cycles_refresh_s", 0.0))
+    streams = [st for st in _state["streams"].values() if st.get("backend") is not None]
+    plan = _state.setdefault("cycles_plan", {"due": 0.0, "wait": 0.0, "quiet": 0.0})
+    if not _state.get("cycles_view") or every <= 0 or any(_navigating(st, now) for st in streams):
+        plan.update(due=now + every, wait=every, quiet=0.0)
+        return True
+    loading = sum(int(st.get("pending", 0)) - (st["backend"].ready_count() if hasattr(st["backend"], "ready_count")
+                                               else 0) for st in streams)
+    if loading > 0:
+        plan["quiet"] = 0.0
+    elif not plan["quiet"]:
+        plan["quiet"] = now
+    if plan["quiet"] and now - plan["quiet"] >= CYCLES_QUIET_S:
+        plan.update(due=now + every, wait=every)
+        return True
+    if now < plan["due"]:
+        return False
+    plan["wait"] *= 2.0
+    plan["due"] = now + plan["wait"]
+    return True
+
+
 def _gather_s(props, st, now, navigating: bool) -> float:
     """Seconds between the steps that build this stream's tiles; 0: every step."""
     from .. import io as _io
@@ -2878,6 +2912,8 @@ def _tick_native(scene, props, st, now) -> bool:
         # get the whole of it, and two tilesets loading at once took Blender for twice as long
         busy = sum(1 for x in _state["streams"].values() if x.get("main_wait", 0) > 0)
         ms = max(4.0, _build_budget_ms(props, navigating) / max(1, busy))
+        if _state.get("cycles_view") and not navigating:
+            ms = max(ms, CYCLES_STEP_MS)
         backend.set_main_thread_budget(ms)
         from .. import io as _io                    # pool objects made at once when none waits: about a step's worth
         # never few (each batch is a rebuild), never more than half the step's worth: the batches of 128 of a
@@ -2887,10 +2923,8 @@ def _tick_native(scene, props, st, now) -> bool:
     # gathering: does this step build, show and hide, or only ask cesium-native for the next tiles?
     gather = _gather_s(props, st, now, navigating)
     build = gather <= 0 or st.get("draining") or now - st.get("built_t", 0.0) >= gather
-    every = float(getattr(props, "cycles_refresh_s", 0.0))
-    if build and not navigating and _state.get("cycles_view") and every > 0 \
-            and not st.get("draining") and len(tiles) >= GATHER_MIN_TILES:
-        build = st.get("built_t", 0.0) < now - now % every      # on one clock: the tilesets change together
+    if build and not st.get("draining") and len(tiles) >= GATHER_MIN_TILES:
+        build = _state.get("cycles_go", True)
     st["hold"] = not build or bool(st.get("draining"))
     backend.tick()      # dispatches cesium-native main-thread work → builds tiles via callback
 
@@ -3842,7 +3876,7 @@ class OGC3D_PT_LodPanel(_OGC3DSidebar, Panel):
             col.prop(props, "imports_per_tick", text="Imports / tick")
             col.prop(props, "nav_build_ms", text="Build ms while navigating")
             col.prop(props, "gather_ms", text="Gather tiles for ms")
-            col.prop(props, "cycles_refresh_s", text="Cycles: new tiles every (s)")
+            col.prop(props, "cycles_refresh_s", text="Cycles: first wait for tiles (s)")
             perf.prop(props, "idle_batches")
             col.prop(props, "max_elements_m", text="Max points / vertices (M, beta)")
             perf.prop(props, "tile_shaders")

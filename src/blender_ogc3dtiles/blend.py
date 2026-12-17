@@ -511,7 +511,9 @@ def _upload(dist, low, x0, y0, c, max_m) -> None:
     px[..., 2] = 0.0
     px[..., 3] = 1.0
     img.pixels.foreach_set(px.ravel())
-    img.update()                                     # packed on save (io.pack_generated): a saved scene keeps its fades
+    img.update()
+    img.update_tag()                                 # for Cycles (io._swap_image)
+    # packed on save (io.pack_generated): a saved scene keeps its fades
     ng = ensure_group()
     if ng.nodes["Coverage"].image != img:            # written only when it changes: a write to a node of the
         ng.nodes["Coverage"].image = img             # group re-evaluates every tile material

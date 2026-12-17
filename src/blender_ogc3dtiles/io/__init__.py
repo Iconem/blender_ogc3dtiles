@@ -1840,21 +1840,19 @@ def pool_park() -> int:
     return n
 
 
-IMAGE_TAG = False       # tag the image after its bytes are swapped: not needed, the tile's mesh is written in the same
-#                         step and Blender reads the image again when it draws it (checked on a screenshot); the tag
-#                         cost 0.3 ms per tile at the next draw
-
-
 def _swap_image(img, ip: dict) -> None:
     """A pool image takes a tile's texture: new packed bytes in the same datablock. No material is touched,
-    so no node tree is walked and the depsgraph keeps its relations; Blender reads the bytes at the next draw."""
+    so no node tree is walked and the depsgraph keeps its relations.
+
+    The image is tagged, at 0.3 ms per tile at the next draw: EEVEE reads the new bytes without it, Cycles keeps
+    the picture it has for that datablock, and the tile shows the texture of the one the pool object had before
+    (0.6.12 and earlier, in the viewport and in renders with Persistent Data)."""
     data = ip["data"]
     img.pack(data=data, data_len=len(data))
     img.buffers_free()
     if ip.get("ext") not in ("jpg", "tif") and img.alpha_mode != "CHANNEL_PACKED":
         img.alpha_mode = "CHANNEL_PACKED"
-    if IMAGE_TAG:
-        img.update_tag()
+    img.update_tag()
     path = ip.get("path")
     if path:                                         # the file the load thread wrote for images.load: not needed
         from ..tileset.native_mesh import texture_done
@@ -1898,6 +1896,7 @@ def pool_recycle(records, scene) -> list:
                     clear = overlay_blank()
                     n.image.pack(data=clear, data_len=len(clear))
                     n.image.buffers_free()
+                    n.image.update_tag()             # Cycles: the next tile may get no raster of its own
                     n.image["ogc_raster"] = ""
         for k in list(o.keys()):
             del o[k]

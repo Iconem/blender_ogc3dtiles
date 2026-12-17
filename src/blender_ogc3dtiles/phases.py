@@ -141,6 +141,7 @@ def apply_year(scene) -> None:
     img.pixels.foreach_set(px.ravel())
     img.update()
     img.pack()
+    img.update_tag()                    # for Cycles, as in write_palette
     from .materials import PALETTE_SIG
     img[PALETTE_SIG] = ""               # no longer what write_palette wrote: it writes again next time
 

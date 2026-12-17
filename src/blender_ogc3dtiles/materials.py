@@ -843,6 +843,7 @@ def write_palette(scene, force: bool = False):
         img.pixels.foreach_set(values)
         img.update()
         img.pack()
+        img.update_tag()                             # Cycles keeps the old colours otherwise (io._swap_image)
         img[PALETTE_SIG] = sig
     from . import phases
     phases.apply_year(scene)

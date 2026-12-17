@@ -115,6 +115,7 @@ def rebuild(scene):
     img.pixels.foreach_set(pixels.ravel())
     img.update()
     img.pack()                  # Cycles reads a generated image's pixels only once packed
+    img.update_tag()            # and reads a changed image again only once tagged
     _update_group(scene, cols, rows, number)
     return True
 

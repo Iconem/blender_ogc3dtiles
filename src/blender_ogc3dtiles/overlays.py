@@ -205,6 +205,7 @@ def attach(mat, tex_id, uid, image_name, translation, scale, alpha=1.0, order=0,
             if own.get("ogc_raster") != image_name:
                 own.pack(data=data, data_len=len(data))
                 own.buffers_free()
+                own.update_tag()                    # Cycles keeps the old raster otherwise (io._swap_image)
                 own["ogc_raster"] = image_name
         elif img is not None and tex.image != img:
             tex.image = img
@@ -292,6 +293,7 @@ def detach(mat, uid) -> bool:
             blank = overlay_blank()
             own.pack(data=blank, data_len=len(blank))
             own.buffers_free()
+            own.update_tag()
             own["ogc_raster"] = ""
         return True
     tex.image = None

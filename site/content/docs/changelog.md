@@ -8,6 +8,10 @@ main branch and not in a release zip yet.
 
 ## Unreleased
 
+- **Fixed: tiles with another tile's texture, or plain white, in Cycles.** The tile pool (since 0.6.11) puts a
+  new tile's picture in the image of one that left, without telling Blender; EEVEE read the new one, Cycles kept
+  the old. Seen in the Cycles viewport, and possible in renders with *Persistent Data*. The same is fixed for
+  raster overlays, the fades of terrain blending, metadata colours and voxels.
 - **Photo Cameras (beta)**: the photos of an Iconem platform scene, or of a COLMAP text model, as cameras
   where they were taken, with the picture in the camera view on *Look Through Photo*
   ([Labs](/features/labs#photo-cameras)). Public scenes of app.iconem.com, UTM zones of WGS 84. Off by

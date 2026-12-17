@@ -217,3 +217,15 @@ def pick(photos: list, limit: int) -> list:
     if limit <= 0 or n <= limit:
         return list(photos)
     return [photos[int(i * n / limit)] for i in range(limit)]
+
+
+def height_offset(record: dict) -> float:
+    """Metres to raise a platform scene by, for it to meet Google 3D Tiles and every tileset at its true height.
+    The platform stores the other way round, how far its viewer raises Google's tiles to meet the scene, and
+    3dtiled's tilesets of tilesets apply it to the scene's datasets with the same change of sign."""
+    tiles = (record.get("settings") or {}).get("tiles") or {}
+    off = tiles.get("google3DTilesOffset")
+    if isinstance(off, bool) or not isinstance(off, (int, float)) or not np.isfinite(off) \
+            or tiles.get("google3DTilesUseCrsTransform") is False:
+        return 0.0
+    return -float(off) + 0.0

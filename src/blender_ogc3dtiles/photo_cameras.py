@@ -7,16 +7,23 @@ objects.
 In the scene: one collection ``Photos · <name>`` with one Empty and the cameras under it. The Empty is the
 east-north-up frame at the first photo, parented to the Globe, so the cameras keep small coordinates and follow
 Globe Navigation and a re-anchor; ``sync`` puts it back on the Earth when the scene origin moves another way.
+That frame is the Empty's parent inverse: its own location, rotation and scale are the user's, and its Location Z
+is a height offset along the vertical, as on the Empty of a dataset (dataset_empties). A platform scene with a
+height base of its own says by how much Google 3D Tiles must move to meet it: the offset starts at the opposite,
+where a tileset of tilesets puts the same scene's clouds.
 A model with no CRS has no place on the Earth: its Empty sits at the Blender origin, to be moved by hand.
 
-A camera carries what is needed to fetch its picture later (ids, never a signed address): Look Through Photo
-makes it the scene camera, sets the render size to the picture's and shows the picture in the camera view.
+A camera carries what is needed to fetch its picture later (ids, never a signed address). With Show Pictures on,
+the photo camera that becomes the scene camera, by whatever way, gets its picture: fetched in a thread into the
+add-on's cache folder, shown as the camera's background image. The picture of the camera before is taken out of
+the .blend again, unless its Keep Picture is ticked; the file stays in the cache folder.
 Off by default: Preferences, Beta features. The panel is in the sidebar's Labs tab, with Phases.
 """
 from __future__ import annotations
 
 import json
 import os
+import threading
 
 import bpy
 import numpy as np
@@ -31,6 +38,9 @@ MARK = "ogc3d_photos_origin"          # the scene origin the Empty was placed fo
 SOURCE = "ogc3d_photos_source"        # the platform scene's API address, or the COLMAP folder
 PHOTO = "ogc3d_photo_id"              # on a camera: the media id (platform) or the image's name (COLMAP)
 SIZE = "ogc3d_photo_size"             # on a camera: (width, height) of the picture
+KEEP = "keep_picture"                 # on a camera: its picture stays when another photo is looked through
+PICTURE = "ogc3d_photo"               # on an image this file loaded: the photo's id
+FRAME = "ogc3d_photos_frame"          # on the Empty: its place on the Earth is in its parent inverse
 PREFIX = "Photos · "
 MAX_RENDER = 2048                     # Look Through Photo: the longer side of the render, in pixels, at most
 
@@ -73,8 +83,14 @@ def _origin_frame(scene):
 
 def _place(empty, frame) -> None:
     from .dataset_empties import base_matrix
-    empty.matrix_parent_inverse = _mx(np.eye(4))
-    empty.matrix_basis = _mx(base_matrix(frame, tuple(empty[ANCHOR])))
+    m = _mx(base_matrix(frame, tuple(empty[ANCHOR])))
+    if empty.parent is None:                         # (no Globe) nothing else can hold it
+        empty.matrix_basis = m
+    else:
+        if not empty.get(FRAME):                     # made when the place was the Empty's own matrix
+            empty.matrix_basis = _mx(np.eye(4))
+            empty[FRAME] = True
+        empty.matrix_parent_inverse = m
     empty[MARK] = list(frame)
 
 
@@ -98,9 +114,9 @@ def sync(scene) -> None:
             _place(o, frame)
 
 
-def build(context, photos: list, name: str, source: str, zone=None) -> tuple:
+def build(context, photos: list, name: str, source: str, zone=None, lift: float = 0.0) -> tuple:
     """Make the collection, the Empty and one camera per photo. ``zone`` = (UTM zone, south): the photos are on
-    the Earth; None: in a frame of their own. Returns (Empty, cameras)."""
+    the Earth; None: in a frame of their own. ``lift``: the set's Height Offset. Returns (Empty, cameras)."""
     scene = context.scene
     props = scene.ogc3dtiles
     coll = bpy.data.collections.new(PREFIX + name)
@@ -118,7 +134,7 @@ def build(context, photos: list, name: str, source: str, zone=None) -> tuple:
         lat, lon, h = ecef_to_geodetic(*(float(v) for v in anchor))
         if not props.origin_valid:                   # nothing placed yet: the scene origin goes to the photos
             from .tileset.origin import set_origin
-            set_origin(props, lat, lon, h)
+            set_origin(props, lat, lon, h + lift)
             props.origin_valid = True
         to_set = enu_from_ecef_matrix(lat, lon, h)   # ECEF to the set's frame
         mats = [to_set @ m for m in mats]
@@ -128,6 +144,8 @@ def build(context, photos: list, name: str, source: str, zone=None) -> tuple:
         if g is not None:
             empty.parent = g
         _place(empty, _origin_frame(scene))
+        if lift and empty.parent is not None:
+            empty.location.z = lift
     else:
         mats = [np.asarray(p["matrix"], np.float64) for p in photos]
     cams = []
@@ -144,6 +162,7 @@ def build(context, photos: list, name: str, source: str, zone=None) -> tuple:
         o.matrix_basis = _mx(m)
         o[PHOTO] = p["id"]
         o[SIZE] = [int(p["width"]), int(p["height"])]
+        o[KEEP] = False
         for key in ("date", "credits"):
             if p.get(key):
                 o["photo_" + key] = p[key]
@@ -152,13 +171,15 @@ def build(context, photos: list, name: str, source: str, zone=None) -> tuple:
     return empty, cams
 
 
-def _image_of(cam, cache_dir: str):
-    """The picture of a photo camera as a file on disk, fetched when it is not there yet. None when its set no
-    longer says where it came from."""
-    from .io import http_get
+def _source_of(cam) -> tuple:
     empty = cam.parent
-    source = str(empty.get(SOURCE) or "") if empty is not None else ""
-    pid = str(cam.get(PHOTO) or "")
+    return str(empty.get(SOURCE) or "") if empty is not None else "", str(cam.get(PHOTO) or "")
+
+
+def _picture_file(source: str, pid: str, cache_dir: str):
+    """A photo's picture as a file on disk, fetched when it is not there yet. None when its set no longer says
+    where it came from. No bpy: called from a thread too."""
+    from .io import http_get
     if not source or not pid:
         return None
     if not source.startswith("http"):                # a COLMAP folder: images/ beside the model, or the folder
@@ -199,24 +220,134 @@ def apply_settings(scene, cams=None) -> None:
             bg.alpha, bg.display_depth = props.photo_alpha, props.photo_depth
 
 
-def load_picture(scene, cam) -> str:
-    """The picture of ``cam`` as its background image, fetched when the cache folder does not have it; "" or what
-    went wrong. The image stays a file of the cache folder, it is not packed in the .blend. Background images
-    added by hand are left there."""
+def _fetch(source: str, pid: str) -> tuple:
+    """(file, "") or (None, what went wrong)."""
     try:
         from .io import default_cache_dir
-        path = _image_of(cam, default_cache_dir())
-        if path is None:
-            return "the picture was not found"
+        path = _picture_file(source, pid, default_cache_dir())
+        return (path, "") if path else (None, "the picture was not found")
+    except Exception as exc:                         # noqa: BLE001
+        return None, f"the picture could not be fetched: {exc}"
+
+
+def _attach(scene, cam, path: str) -> str:
+    """The file as a background image of ``cam``; "" or what went wrong. The image stays a file of the cache
+    folder, it is not packed in the .blend. Background images added by hand are left there."""
+    try:
         img = bpy.data.images.load(path, check_existing=True)
     except Exception as exc:                         # noqa: BLE001
-        return f"the picture could not be fetched: {exc}"
+        return f"the picture could not be read: {exc}"
+    img[PICTURE] = str(cam.get(PHOTO) or "")
     bgs = cam.data.background_images
     if not any(bg.image == img for bg in bgs):
         bg = bgs.new()
         bg.image, bg.frame_method = img, "STRETCH"
     apply_settings(scene, [cam])
     return ""
+
+
+def load_picture(scene, cam) -> str:
+    """The picture of ``cam``, fetched now when the cache folder does not have it; "" or what went wrong."""
+    path, problem = _fetch(*_source_of(cam))
+    return problem or _attach(scene, cam, path)
+
+
+def has_picture(cam) -> bool:
+    return any(bg.image is not None and PICTURE in bg.image for bg in cam.data.background_images)
+
+
+def let_go(current=None) -> int:
+    """Take the pictures of every photo camera but ``current`` and the kept ones out of the .blend. The files
+    stay in the cache folder, so looking through one again downloads nothing."""
+    n = 0
+    for o in cameras():
+        if o == current or o.get(KEEP):
+            continue
+        bgs = o.data.background_images
+        for bg in [b for b in bgs if b.image is not None and PICTURE in b.image]:
+            img = bg.image
+            bg.image = None                          # (removing the entry alone leaves the image its user)
+            bgs.remove(bg)
+            if img.users == 0:
+                bpy.data.images.remove(img)
+            n += 1
+    return n
+
+
+# ── the picture of the scene camera, by itself ───────────────────────────────────────────────────────────────
+_follow = {"camera": "", "job": None, "problem": ""}     # job: the fetch that runs, {camera, source, pid, result}
+
+
+def _photo_camera(scene):
+    cam = scene.camera
+    return cam if cam is not None and cam.type == "CAMERA" and PHOTO in cam else None
+
+
+def follow(scene, wait: bool = False) -> str:
+    """The scene camera's picture fetched and shown when it is a photo camera, and the others' let go. In a
+    thread, the picture appearing when it is there; ``wait``: at once, and what went wrong is returned."""
+    cam = _photo_camera(scene)
+    _follow.update(camera=cam.name if cam is not None else "", problem="")
+    if not scene.ogc3dtiles.photo_show:
+        return ""
+    let_go(cam)
+    if cam is None or has_picture(cam):
+        return ""
+    if wait:
+        return load_picture(scene, cam)
+    source, pid = _source_of(cam)
+    job = {"camera": cam.name, "pid": pid, "result": None}
+    _follow["job"] = job                             # a fetch that still runs is forgotten; its file stays
+    threading.Thread(target=lambda: job.update(result=_fetch(source, pid)), daemon=True).start()
+    if not bpy.app.timers.is_registered(_poll):
+        bpy.app.timers.register(_poll, first_interval=0.1)
+    return ""
+
+
+def _poll():
+    job = _follow["job"]
+    if job is None:
+        return None
+    if job["result"] is None:
+        return 0.1
+    _follow["job"] = None
+    path, problem = job["result"]
+    cam = bpy.data.objects.get(job["camera"])
+    scene = bpy.context.scene
+    if cam is not None and str(cam.get(PHOTO) or "") == job["pid"] and scene.camera == cam:
+        _follow["problem"] = problem or _attach(scene, cam, path)
+    for win in bpy.context.window_manager.windows:
+        for area in win.screen.areas:
+            if area.type == "VIEW_3D":
+                area.tag_redraw()
+    return None
+
+
+def _follow_now():
+    if not bpy.app.is_job_running("RENDER"):         # the camera of a marker, changed by a render
+        follow(bpy.context.scene)
+    return None
+
+
+def _watch_camera(scene, _depsgraph=None):
+    """Another scene camera (Ctrl Numpad 0, the scene's camera field, a script): its picture, from a timer, since
+    a depsgraph handler must not change data."""
+    cam = scene.camera
+    name = cam.name if cam is not None and PHOTO in cam else ""
+    if name == _follow["camera"] or bpy.app.background:
+        return
+    _follow["camera"] = name
+    from .io import addon_pref
+    if addon_pref("beta_photo_cameras", False) and not bpy.app.timers.is_registered(_follow_now):
+        bpy.app.timers.register(_follow_now, first_interval=0.0)
+
+
+def settings_changed(scene) -> None:
+    """Show Pictures, Opacity or Front / Back was changed in the panel."""
+    apply_settings(scene)
+    cam = _photo_camera(scene)
+    if scene.ogc3dtiles.photo_show and cam is not None and not has_picture(cam):
+        follow(scene, wait=bpy.app.background)
 
 
 def look_through(context, cam) -> str:
@@ -232,7 +363,7 @@ def look_through(context, cam) -> str:
         scene.render.pixel_aspect_x = scene.render.pixel_aspect_y = 1.0
     except Exception:                                # noqa: BLE001
         pass
-    return load_picture(scene, cam) if scene.ogc3dtiles.photo_show else ""
+    return follow(scene, wait=bpy.app.background)
 
 
 class OGC3D_OT_PhotosFromPlatform(Operator):
@@ -272,8 +403,10 @@ class OGC3D_OT_PhotosFromPlatform(Operator):
         if not photos:
             self.report({"ERROR"}, f"None of the scene's {count} photos has a camera pose")
             return {"CANCELLED"}
-        _empty, cams = build(context, photos, str(record.get("name") or "scene"), api, zone)
-        self.report({"INFO"}, f"{len(cams)} photo cameras of {count} photos, {crs.get('name')}")
+        lift = photo_poses.height_offset(record)
+        _empty, cams = build(context, photos, str(record.get("name") or "scene"), api, zone, lift)
+        self.report({"INFO"}, f"{len(cams)} photo cameras of {count} photos, {crs.get('name')}"
+                    + (f", raised by {lift:g} m (the scene's own offset)" if lift else ""))
         return {"FINISHED"}
 
 
@@ -330,8 +463,8 @@ class OGC3D_OT_PhotosFromColmap(Operator):
 
 
 class OGC3D_OT_PhotoLookThrough(Operator):
-    """Make the active photo camera the scene camera, set the render size to its picture's and, with Show Pictures
-    on, download its picture and show it in the camera view"""
+    """Make the active photo camera the scene camera and set the render size to its picture's. With Show Pictures
+    on, its picture is fetched and shown in the camera view, as for any photo camera made the scene camera"""
     bl_idname = "ogc3dtiles.photo_look_through"
     bl_label = "Look Through Photo"
     bl_options = {"REGISTER", "UNDO"}
@@ -355,7 +488,7 @@ class OGC3D_OT_PhotoLookThrough(Operator):
 
 class OGC3D_OT_PhotoLoadPictures(Operator):
     """Download the pictures of the selected photo cameras, at full size (often several MB each), into the add-on's
-    cache folder. Not needed for Look Through Photo, which fetches the one it shows"""
+    cache folder, and keep them on their cameras (Keep Picture)"""
     bl_idname = "ogc3dtiles.photo_load_pictures"
     bl_label = "Load Pictures of Selected"
     bl_options = {"REGISTER", "UNDO"}
@@ -370,6 +503,7 @@ class OGC3D_OT_PhotoLoadPictures(Operator):
         wm.progress_begin(0, len(cams))
         problems = []
         for i, o in enumerate(cams):
+            o[KEEP] = True
             problem = load_picture(context.scene, o)
             if problem:
                 problems.append(f"{o.name}: {problem}")
@@ -412,7 +546,17 @@ class OGC3D_PT_PhotoCameras(Panel):
         sub.row().prop(props, "photo_depth", expand=True)
         col.operator("ogc3dtiles.photo_load_pictures", icon="IMPORT")
         o = context.active_object
-        if o is not None and o.type == "CAMERA" and PHOTO in o:
+        if _follow["job"] is not None:
+            col.label(text="Fetching the picture…", icon="SORTTIME")
+        elif _follow["problem"]:
+            col.label(text=_follow["problem"][:80], icon="ERROR")
+        photo = o is not None and o.type == "CAMERA" and PHOTO in o
+        if photo and KEEP in o:
+            col.prop(o, f'["{KEEP}"]', text="Keep Picture")
+        empty = o.parent if photo else o if o is not None and o.get(SET) else None
+        if empty is not None and empty.get(SET):     # its Location Z, as on a dataset's Empty
+            col.prop(empty, "location", index=2, text="Height Offset")
+        if photo:
             box = self.layout.column(align=True)
             for key, label in (("photo_date", "Date"), ("photo_credits", "Credits")):
                 if o.get(key):
@@ -426,8 +570,15 @@ _CLASSES = (OGC3D_OT_PhotosFromPlatform, OGC3D_OT_PhotosFromColmap, OGC3D_OT_Pho
 def register():
     for c in _CLASSES:
         bpy.utils.register_class(c)
+    if _watch_camera not in bpy.app.handlers.depsgraph_update_post:
+        bpy.app.handlers.depsgraph_update_post.append(bpy.app.handlers.persistent(_watch_camera))
 
 
 def unregister():
+    if _watch_camera in bpy.app.handlers.depsgraph_update_post:
+        bpy.app.handlers.depsgraph_update_post.remove(_watch_camera)
+    for t in (_poll, _follow_now):
+        if bpy.app.timers.is_registered(t):
+            bpy.app.timers.unregister(t)
     for c in reversed(_CLASSES):
         bpy.utils.unregister_class(c)

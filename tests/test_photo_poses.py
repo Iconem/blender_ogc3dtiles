@@ -87,3 +87,11 @@ def test_scene_address_and_pick():
     assert pp.scene_api(server, kind, project, scene).endswith(f"/api/project/public/{project}/scene/{scene}")
     assert pp.parse_scene_url("https://example.com/x") is None
     assert pp.pick(list(range(10)), 0) == list(range(10)) and pp.pick(list(range(10)), 5) == [0, 2, 4, 6, 8]
+
+
+def test_height_offset_is_the_opposite_of_what_the_viewer_moves_google_by():
+    scene = lambda **tiles: {"settings": {"tiles": tiles}}                      # noqa: E731
+    assert pp.height_offset(scene(google3DTilesOffset=-158)) == 158.0
+    assert pp.height_offset(scene(google3DTilesOffset=-158, google3DTilesUseCrsTransform=False)) == 0.0
+    for record in ({}, {"settings": None}, scene(), scene(google3DTilesOffset=None), scene(google3DTilesOffset=0)):
+        assert pp.height_offset(record) == 0.0

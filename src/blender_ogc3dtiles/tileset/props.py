@@ -111,7 +111,7 @@ def _on_phase_year(self, context):
 
 def _on_photo_pictures(self, context):
     from .. import photo_cameras
-    photo_cameras.apply_settings(context.scene)
+    photo_cameras.settings_changed(context.scene)
 
 
 def _on_voxel_project(self, context):
@@ -249,6 +249,16 @@ def _on_xray_params(self, context):
     xray.update_params(self)
 
 
+def _on_clay(self, context):
+    from .. import clay
+    clay.apply(context.scene)
+
+
+def _on_clay_params(self, context):
+    from .. import clay
+    clay.update_params(self)
+
+
 def _on_point_display(self, context):
     from ..io import apply_point_display
     apply_point_display(self.point_display)
@@ -263,7 +273,9 @@ def _on_relight(self, context):
     try:
         from .. import materials
         materials.set_relight(bool(self.auto_relight))
-        if self.auto_relight:                     # the shared nodes are for the lit look: leave Shadeless and X-ray
+        if self.auto_relight:                     # the shared nodes are for the lit look: leave the other presets
+            if self.clay:
+                self.clay = False
             if self.xray:
                 self.xray = False
             if self.shadeless:
@@ -1142,6 +1154,22 @@ class TilesSceneProps(PropertyGroup):
         default=False,
         update=_on_xray,
     )
+    clay: BoolProperty(
+        name="Clay",
+        description="Every mesh and point tile in one matte colour, lit by the scene's lights, without its texture. "
+                    "Gaussian splats keep their colours. Live",
+        default=False, update=_on_clay,
+    )
+    clay_color: FloatVectorProperty(
+        name="Clay colour", subtype="COLOR", size=3, min=0.0, max=1.0, default=(0.6, 0.57, 0.53),
+        description="Colour of every tile with the Clay preset", update=_on_clay_params,
+    )
+    clay_smooth: FloatProperty(
+        name="Smooth Normals",
+        description="0: each face is shaded by its own normal, and the borders between tiles do not show. "
+                    "1: smooth shading; tiles without normals then show their borders as lines",
+        default=0.0, min=0.0, max=1.0, subtype="FACTOR", update=_on_clay_params,
+    )
     xray_strength: FloatProperty(
         name="Strength",
         description="Light added by each point, and by each mesh face seen edge-on. Lower it where the cloud is "
@@ -1376,8 +1404,9 @@ class TilesSceneProps(PropertyGroup):
     )
     photo_show: BoolProperty(
         name="Show Pictures",
-        description="Each photo camera shows its picture in the camera view. Off, the pictures are hidden and "
-                    "Look Through Photo downloads nothing",
+        description="The photo camera that is the scene camera fetches its picture and shows it in the camera "
+                    "view; the picture of the one before is let go, unless it is kept. Off: no picture is shown "
+                    "or downloaded",
         default=True, update=_on_photo_pictures,
     )
     photo_alpha: FloatProperty(

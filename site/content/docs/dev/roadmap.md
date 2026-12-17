@@ -11,9 +11,9 @@ Set on 12 December 2026. The binding comes first; what waits on other people is 
 [Upstream](/dev/upstream) page.
 
 1. One pull request to calebbuffa/cesium-native-python with what the fork carries: the batch of bindings, the
-   release workflow, `BoxTileExcluder`, and the import name once it is settled. Prepared on 13 December
-   2026 (fork branch `pr/batch`, the import name as one commit either way); to open, description on the
-   [Upstream](/dev/upstream#drafts-not-posted-yet) page.
+   release workflow, `BoxTileExcluder`, and the rename to `import cesium_native`. Opened on 17 December 2026:
+   [#10](https://github.com/calebbuffa/cesium-native-python/pull/10). Left open a few days for the maintainer's
+   view, then merged.
 2. The bump of cesium-native to v0.67, as a second pull request. Ported and built on the fork branch
    `pr/bump-v0.67`, the add-on runs on it unchanged
    ([what was rechecked](/dev/cesium-native#after-the-bump-what-was-rechecked-in-the-add-on)); to open after
@@ -21,7 +21,7 @@ Set on 12 December 2026. The binding comes first; what waits on other people is 
 3. Performance work in the binding (below).
 4. Preloading, and keeping tiles while orbiting.
 5. Globe Navigation (beta): what is left below.
-6. Camera import: a first version is in as [Photo Cameras (beta)](/features/beta#photo-cameras), from an Iconem
+6. Camera import: a first version is in as [Photo Cameras (beta)](/features/labs#photo-cameras), from an Iconem
    platform scene or a COLMAP model; what is left is under [Photo cameras](#photo-cameras) below.
 
 ## The binding (cesium-native-python)
@@ -42,6 +42,12 @@ What is left of each:
 - The load threads' array work in C++ is not planned: it would not fill a view sooner (3 ms of processor time
   a tile over Rome, on threads that are not the limit).
 
+- [ ] A tile that fails to download keeps its parent on screen. cesium-native counts a failed tile as ready and
+  empty, so the parent gives way to its children and a hole stays where the failed one is. Seen on
+  17 December 2026 with a test server: a 404, and also a 503 that would have passed on a second try, since nothing
+  asks again. First step, in the binding: an asset accessor that asks again on 408, 429 and 5xx. The rest (a parent
+  kept for good under a child that cannot load) is cesium-native's.
+
 ## Performance and loading
 
 - [ ] Preloading: tiles loaded ahead along a camera path. The wider frame is there as *Preload Margin*
@@ -60,13 +66,13 @@ What is left of each:
 
 ## Photo cameras
 
-[Photo Cameras (beta)](/features/beta#photo-cameras) reads an Iconem platform scene and a COLMAP text model.
+[Photo Cameras (beta)](/features/labs#photo-cameras) reads an Iconem platform scene and a COLMAP text model.
 Left to do:
 
 - [x] The panel in a window, with the picture in the camera view (16 December 2026). The address dialog and
   the folder picker are still to try by hand.
-- [ ] Heights over other tilesets: a scene with a height base of its own (Sacré-Cœur, about 158 m under Google 3D
-  Tiles) needs an offset on its cameras, as its point clouds do.
+- [x] Heights over other tilesets: the cameras take the scene's own offset to Google 3D Tiles, as its point
+  clouds do in a tileset of tilesets (17 December 2026).
 - [ ] A STAC reader. The platform's catalogue (`app.iconem.com/api/stac`, read 13 December 2026) cannot feed
   it yet: a photo item of the `media` collection has a two-number point, a title and dates, with no asset.
   A camera needs, per item: a height (a third coordinate), the picture as an asset, the lens (a vertical
@@ -96,5 +102,10 @@ Left to do:
 - [ ] Voxels (beta): burn classes into point clouds with PDAL ([draft](https://github.com/Iconem/blender_ogc3dtiles/blob/main/scripts/pdal_burn_classes.py)).
 
 ## Other projects
+
+- [ ] Cesium for Unreal, ideas to bring there from this add-on, none started: the
+  [adaptive point size](/features/point-clouds) of additively refined point clouds, and the
+  [photo cameras](/features/labs#photo-cameras) (the photos of a project as cameras where they were taken, each
+  picture fetched when it is looked through).
 
 - [ ] Requests to other projects: see [Upstream](/dev/upstream#still-open-opened-by-us).

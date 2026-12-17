@@ -10,9 +10,14 @@ main branch and not in a release zip yet.
 
 - **Photo Cameras (beta)**: the photos of an Iconem platform scene, or of a COLMAP text model, as cameras
   where they were taken, with the picture in the camera view on *Look Through Photo*
-  ([Beta features](/features/beta#photo-cameras)). Public scenes of app.iconem.com, UTM zones of WGS 84. Off by
+  ([Labs](/features/labs#photo-cameras)). Public scenes of app.iconem.com, UTM zones of WGS 84. Off by
   default, under *Beta features* in the preferences. *Show Pictures*, *Opacity* and *Front / Back* act on every
-  photo camera; a picture is downloaded only when it is looked through or asked for.
+  photo camera. The photo camera that becomes the scene camera fetches its picture by itself, and the one before
+  lets its own go unless *Keep Picture* is ticked. *Height Offset* starts at the scene's own offset to Google 3D
+  Tiles (158 m for the Sacré-Cœur).
+- **Clay**, a fourth material preset beside Lit, Shadeless and X-ray: every mesh and point tile in one matte
+  colour, lit by the scene, shaded face by face so that the borders between tiles do not show
+  ([Presets](/features/nodes-material#presets)).
 - **Labs tab**: Phases moves from its own sidebar tab to *Labs*, with Photo Cameras.
 - **Globe Navigation (beta): back to 1:1 before a render.** A render that starts with the Globe at another
   scale brings it back to 1:1 about the scene camera: the picture is the same, and metres are metres for

@@ -26,11 +26,18 @@ A row of buttons at the top of the *Nodes: Material* panel sets the look of ever
 | **Lit** (default) | Tiles shaded by the scene's lights. |
 | **Shadeless** | Every tile's colours as they are, without any light. See [below](#lighting-with-your-own-lamps). |
 | **X-ray** | Every tile as an [X-ray](/features/point-clouds#x-ray) in its own colours: points, splats and [meshes](/features/point-clouds#x-ray-on-meshes), rooms and far walls showing through. |
+| **Clay** | Every mesh and point tile in one matte colour, lit by the scene's lights, without its texture. Gaussian splats keep their colours. |
 
 The button of the look in use stays pressed. With X-ray, its settings show under the presets: **Tint**
 (0: every tile in its own colours, 1: one colour for all, anything between mixes the two) and its colour,
 **Strength** for points, splats and meshes alike, and for meshes a **Meshes** checkbox (ticked by
 default; untick it to keep mesh tiles opaque) and *Mesh edges*.
+
+With Clay, its colour and **Smooth Normals** show under the presets. At 0, the default, each face is shaded by
+its own normal, and **the borders between tiles do not show**. Towards 1 the shading is smooth, but a photomesh
+carries no normals and Blender works them out tile by tile, so every border can show as a line. A texture's
+transparency is left out too: leaves drawn on a flat card become the card. It renders in EEVEE and Cycles. Blender's
+matcaps exist in *Solid* view only, where the borders of a photomesh's tiles do show.
 
 The *Shared shader nodes* checkbox sits above the presets. Ticking it goes back to *Lit*, the look
 those nodes are made for; X-ray can be chosen again afterwards and works with them.

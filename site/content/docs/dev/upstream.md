@@ -56,49 +56,12 @@ Requests and comments that are written but not posted yet, kept here ready to pa
 button). Each is removed from this page once it is posted, and its row, if it has one, moves to
 [Still open, opened by us](#still-open-opened-by-us).
 
-### Answers to the maintainer on issues 2, 6 and 8
+### Answer to the maintainer on issue 8
 
 <details open>
-<summary>Drafts</summary>
+<summary>Draft</summary>
 
-Three comments, answering his of 2026-12-10 on [#2](https://github.com/calebbuffa/cesium-native-python/issues/2#issuecomment-7597759303), [#6](https://github.com/calebbuffa/cesium-native-python/issues/6) and [#8](https://github.com/calebbuffa/cesium-native-python/issues/8). Written 2026-12-16, **not posted**. The import name is settled on our side: `cesium_native`, not `cesna`.
-
-On #2, one pull request, the import name, B3:
-
-````md
-**One PR**: will do. [`batch/bindings`](https://github.com/jo-chemla/cesium-native-python/tree/batch/bindings), [`ci/release-partial`](https://github.com/jo-chemla/cesium-native-python/tree/ci/release-partial) and [`feat/box-tile-excluder`](https://github.com/jo-chemla/cesium-native-python/tree/feat/box-tile-excluder) go in together, with the package rename to `cesium-native-python`.
-
-**Import name**
-- Fully agree on not taking `import cesium`: that name should stay free for Cesium, the company.
-- I'd go for `import cesium_native`: same name as `pip install cesium-native-python`, and it says what it wraps.
-- `cesna` is short, but not descriptive enough: hard to guess from the package name, or to search for.
-- Nothing is released on PyPI yet, so now is the right time. The rename is [one commit](https://github.com/jo-chemla/cesium-native-python/tree/pr/batch%2Bimport-cesium_native), ready to go in the same PR if you're fine with it.
-
-**B3**: measured again, not an issue anymore, I'd close it.
-- The numpy work on the load threads is 3 to 4 ms of processor time per tile. With 4 worker threads instead of 20, Google's tiles of Rome fill as fast, so moving it to C++ would not load a view sooner.
-- What did matter is now in C++: `BoxTileExcluder`, 4 ms per selection instead of 54 to 61 ms.
-
-*Drafted with the help of Claude.*
-````
-
-On #6, the collaborator invitation:
-
-````md
-Thanks for the trust, happy to carry more of the load!
-
-**How I'd work**
-- Protecting `main` sounds good: changes through PRs, CI green, either of us can merge.
-- Fixes, CI and docs: I merge once CI is green.
-- Anything that changes the Python API: I ping you and leave it open a few days, then merge if you have no objection.
-
-**What only you can do**
-- The PyPI side: add this repo as a [trusted publisher](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/) for `cesium-native-python` (workflow `wheels.yml`, environment `pypi`). The publish job is already there, a `v*` tag then does the rest.
-- Turn on the branch protection.
-
-*Drafted with the help of Claude.*
-````
-
-On #8, the bump:
+The bump, answering his of 2026-12-10 on [#8](https://github.com/calebbuffa/cesium-native-python/issues/8). **Not posted**: to go with the second pull request, once the first one is merged. His questions on [#2](https://github.com/calebbuffa/cesium-native-python/issues/2#issuecomment-7805316249) and [#6](https://github.com/calebbuffa/cesium-native-python/issues/6#issuecomment-7805202964) were answered on 2026-12-17, and the first pull request is [#10](https://github.com/calebbuffa/cesium-native-python/pull/10).
 
 ````md
 Straight to the latest then: v0.67 is ported on [`pr/bump-v0.67`](https://github.com/jo-chemla/cesium-native-python/tree/pr/bump-v0.67).
@@ -107,47 +70,7 @@ Straight to the latest then: v0.67 is ported on [`pr/bump-v0.67`](https://github
 - [iconem/blender_ogc3dtiles](https://github.com/Iconem/blender_ogc3dtiles) runs on it unchanged: same tiles and same vertices as on v0.59, in the same time.
 - It brings the memory-safety fixes of the Draco and meshopt decoders, and puts us closer to 3D Tiles 2.0.
 
-I'll open it as a second PR, right after the batch one of #2. The first CI run will be long (1 to 3 h per system), since vcpkg rebuilds every port.
-
-*Drafted with the help of Claude.*
-````
-
-</details>
-
-### Pull request to cesium-native-python: the batch, the release workflow, `BoxTileExcluder`, the rename
-
-<details open>
-<summary>Draft</summary>
-
-A pull request on [calebbuffa/cesium-native-python](https://github.com/calebbuffa/cesium-native-python/compare/main...jo-chemla:cesium-native-python:pr/batch), from the fork branch [`pr/batch`](https://github.com/jo-chemla/cesium-native-python/tree/pr/batch): the three branches cherry-picked onto upstream `4b55c1a` (no conflict), plus the rename of the distribution. Prepared 2026-12-13, **not opened**. On the fork its tests pass ([19 passed on Linux, CPython 3.12](https://github.com/jo-chemla/cesium-native-python/actions/runs/49081943792)) and its Windows wheels build ([run](https://github.com/jo-chemla/cesium-native-python/actions/runs/49081942610)).
-
-Import name: `cesium_native` is our choice (2026-12-16), proposed to the maintainer in the answer above. It is one commit on top, and the other name is there too: [`pr/batch+import-cesium_native`](https://github.com/jo-chemla/cesium-native-python/tree/pr/batch%2Bimport-cesium_native) and [`pr/batch+import-cesna`](https://github.com/jo-chemla/cesium-native-python/tree/pr/batch%2Bimport-cesna), both green on the fork. Once it is settled, fast-forward `pr/batch` to the one chosen and replace the *Import name* line below. The add-on imports the binding under any of the three names (`cesium_native`, `cesna`, `cesium`), on main since 2026-12-13.
-
-Title: **Bindings batch, `BoxTileExcluder`, CI on pull requests, partial releases, package renamed to `cesium-native-python`**
-
-````md
-The batch of [#2](https://github.com/calebbuffa/cesium-native-python/issues/2#issuecomment-7597759303) as one PR, on top of `4b55c1a`. [iconem/blender_ogc3dtiles](https://github.com/Iconem/blender_ogc3dtiles) has been running on these branches since November.
-
-**Bindings**
-- `GilSafeCallable`: Python callables captured by cesium-native continuations (`run_in_worker_thread`, `run_in_main_thread`, `run_in_thread_pool`, the iTwin token refresh, the OAuth open-url callback) were destroyed on worker threads without the GIL.
-- `CachingAssetAccessor(accessor, cache)`: takes an existing `ICacheDatabase`, so `SqliteCache(path, max_items)` sets the item limit, or one cache backs several accessors.
-- `CurlAssetAccessor` on Linux: with no certificate set, `CURL_CA_BUNDLE` / `SSL_CERT_FILE`, else the first system bundle found. The default that #9 lacked.
-- `BoxTileExcluder`: an `ITileExcluder` for oriented boxes in C++, next to `RasterizedPolygonsTileExcluder`. A Python excluder takes the GIL once per tile visited: 54 to 61 ms per selection over Google's tiles of Rome, 4 ms with the class. Also asked of cesium-native in [CesiumGS/cesium-native#1486](https://github.com/CesiumGS/cesium-native/issues/1486).
-- `Node.ext_instance_features`: the classes were bound, the getter was missing.
-- A docstring on `ViewState(view_matrix, projection_matrix, viewport_size)` (the flipped Y row), and `examples/minimal_preparer.py`.
-
-**CI**
-- `ci.yml`: one Linux wheel and pytest on pull requests and pushes to main, about 20 min with the vcpkg cache.
-- `wheels.yml`: `macos-15` (GitHub retired `macos-14`); a release keeps the wheels that built when a runner is lost, and stays a pre-release until the set is complete.
-
-**Rename**
-- Distribution: `cesium-python` → `cesium-native-python` (pyproject, CMake project, README).
-- Import name: unchanged in this branch. It is one mechanical commit, ready both ways: [`cesium_native`](https://github.com/jo-chemla/cesium-native-python/tree/pr/batch%2Bimport-cesium_native) or [`cesna`](https://github.com/jo-chemla/cesium-native-python/tree/pr/batch%2Bimport-cesna). Tell me which and I push it here.
-
-**Checked**
-- 19 tests pass on Linux ([run](https://github.com/jo-chemla/cesium-native-python/actions/runs/49081943792)), wheels build on Windows ([run](https://github.com/jo-chemla/cesium-native-python/actions/runs/49081942610)).
-
-**Next**: the bump to cesium-native v0.67 as a second PR on top of this one.
+The PR is on top of the batch one (#10), now merged. The first CI run will be long (1 to 3 h per system), since vcpkg rebuilds every port.
 
 *Drafted with the help of Claude.*
 ````
@@ -159,7 +82,7 @@ The batch of [#2](https://github.com/calebbuffa/cesium-native-python/issues/2#is
 <details open>
 <summary>Draft</summary>
 
-A second pull request on [calebbuffa/cesium-native-python](https://github.com/calebbuffa/cesium-native-python), from the fork branch [`pr/bump-v0.67`](https://github.com/jo-chemla/cesium-native-python/tree/pr/bump-v0.67), stacked on [`pr/batch`](https://github.com/jo-chemla/cesium-native-python/tree/pr/batch): to open once the first one is merged, or against it. Prepared 2026-12-13, **not opened**. Wheels build on the three systems on the fork ([run](https://github.com/jo-chemla/cesium-native-python/actions/runs/49092616497)); the tests ran on the Windows CPython 3.13 wheel (24 passed, 2 for Linux skipped), not yet on Linux or macOS, where a pull request will run them. The add-on was run on that wheel without a change, see [what was rechecked](/dev/cesium-native#after-the-bump-what-was-rechecked-in-the-add-on).
+A second pull request on [calebbuffa/cesium-native-python](https://github.com/calebbuffa/cesium-native-python), from the fork branch [`pr/bump-v0.67`](https://github.com/jo-chemla/cesium-native-python/tree/pr/bump-v0.67), stacked on [`pr/batch`](https://github.com/jo-chemla/cesium-native-python/tree/pr/batch): to open once the first one is merged, or against it. Prepared 2026-12-13, moved onto the `cesium_native` import name on 2026-12-17, **not opened**. Wheels build on the three systems on the fork ([run](https://github.com/jo-chemla/cesium-native-python/actions/runs/49092616497)); the tests ran on the Windows CPython 3.13 wheel (24 passed, 2 for Linux skipped), not yet on Linux or macOS, where a pull request will run them. The add-on was run on that wheel without a change, see [what was rechecked](/dev/cesium-native#after-the-bump-what-was-rechecked-in-the-add-on).
 
 Title: **Bump cesium-native from v0.59 to v0.67**
 
@@ -169,7 +92,7 @@ The bump of [#8](https://github.com/calebbuffa/cesium-native-python/issues/8), s
 **Why**: the out-of-bounds fixes of the Draco and meshopt decoders (v0.65, v0.66), and the `ViewState` changes of v0.64 and v0.65.
 
 **What changes for Python**
-- Removed: `cesium.gltf.ExtKhrGaussianSplattingHintsValue` (gone from cesium-native).
+- Removed: `cesium_native.gltf.ExtKhrGaussianSplattingHintsValue` (gone from cesium-native).
 - SPZ: colours are no longer converted to float by default. `spz_decoder_options.force_float_accessors = True` on `TilesetContentOptions` or `GltfReaderOptions` gives the old behaviour. The default is left as cesium-native has it.
 - `SubtreeAvailability.subtree()` returns a copy (or `None`); `create_empty` raises on failure; `content_id` must be 0.
 
@@ -177,11 +100,11 @@ The bump of [#8](https://github.com/calebbuffa/cesium-native-python/issues/8), s
 - `register_all_tile_content_types()` (`register_all_converter_types()` is the new name).
 - `Tileset.for_each_tile` / `for_each_content` callbacks, without the new `refine` argument.
 - `get_position_accessor_view` / `get_normal_accessor_view` return float32 `(N, 3)`, now for quantized accessors too.
-- Module and class locations: `cesium.gltf.ImageAsset`, `Ktx2TranscodeTargets`, `cesium.tiles.selection.BoundingVolume`, `cesium.raster_overlays.GeoJsonDocumentRasterOverlay`.
+- Module and class locations: `cesium_native.gltf.ImageAsset`, `Ktx2TranscodeTargets`, `cesium_native.tiles.selection.BoundingVolume`, `cesium_native.raster_overlays.GeoJsonDocumentRasterOverlay`.
 
 **New**
 - `SpzDecoderOptions`, `MeshPrimitiveModeOptions`, and their options on `GltfReaderOptions` and `TilesetContentOptions`.
-- `cesium.gltf.get_color_accessor_view(model, primitive, color_set_index=0)`.
+- `cesium_native.gltf.get_color_accessor_view(model, primitive, color_set_index=0)`.
 - `SubtreeAvailability.from_gltf(...)` and `.model()`.
 
 **Not bound yet**: `Tile.group`, the `ViewState` measure and visibility delegates, `VectorTilesRasterOverlay`, bounding volume intersection tests, `FileFormat`. A tile with several `contents` still loads only `content` in cesium-native's loader.
@@ -435,10 +358,11 @@ I'll close it, with thanks for the work that went into it!
 ## Still open, opened by us
 
 <details open>
-<summary>26 requests</summary>
+<summary>27 requests</summary>
 
 | Request | To | Status |
 |---|---|---|
+| The batch: safe Python callbacks, a cache that can be passed in, certificates on Linux, `BoxTileExcluder`, tests on pull requests, partial releases, and the rename to `cesium-native-python` / `import cesium_native` | [calebbuffa/cesium-native-python#10](https://github.com/calebbuffa/cesium-native-python/pull/10), pull request | Opened 2026-12-17. To be merged by us after a few days, unless the maintainer objects |
 | A first release and a PyPI package, so that the add-on installs the wheel from upstream and not from our fork; design choices on the parked items (Python's lock in the load-thread callback, the SQLite cache shared by two processes, geometric error on `TileLoadResult`, cache options, properties against methods). Opened to ask for Python 3.13 wheels, it became the thread of the Blender integration's feedback | [calebbuffa/cesium-native-python#2](https://github.com/calebbuffa/cesium-native-python/issues/2), issue | Opened 2026-06-08. Four pull requests merged from it; [The batch update of 2026-12-10](https://github.com/calebbuffa/cesium-native-python/issues/2#issuecomment-7597759303) was answered the same day: one pull request, the bump may go to v0.67, and a question on the import name (`cesna` instead of `cesium`). We were made collaborators |
 | Bump the vendored cesium-native from v0.59 to v0.66, in two steps. It brings the memory-safety fixes of the Draco and meshopt decoders, tiles with several contents, `VEC3` metadata columns and the view states a panorama would use ([what to recheck after the bump](/dev/cesium-native#after-the-bump-what-was-rechecked-in-the-add-on)) | [calebbuffa/cesium-native-python#8](https://github.com/calebbuffa/cesium-native-python/issues/8), issue | Opened 2026-11-11. Answered on 2026-12-10, here and on issue 2: go ahead, straight to the latest version. Ported to v0.67 on the fork branch [`pr/bump-v0.67`](https://github.com/jo-chemla/cesium-native-python/tree/pr/bump-v0.67) on 2026-12-13, [its pull request is drafted](#pull-request-to-cesium-native-python-cesium-native-v067), not opened |
 | Cut tile geometry by a box or a polygon with a clipping `GltfModifier`, and leave out the tiles of a box with a tile excluder in C++. The add-on clips in its materials and tests boxes from Python ([Clipping](/features/clipping)) | [CesiumGS/cesium-native#1486](https://github.com/CesiumGS/cesium-native/issues/1486), issue | Opened 2026-11-02. Cesium agreed it belongs in cesium-native; [our reply of 2026-11-10](https://github.com/CesiumGS/cesium-native/issues/1486#issuecomment-6769509999) lists cuts that need no mesh boolean library; [numbers for the box excluder](https://github.com/CesiumGS/cesium-native/issues/1486#issuecomment-7593228774) added on 2026-12-10 |

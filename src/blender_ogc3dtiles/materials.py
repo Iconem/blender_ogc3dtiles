@@ -357,7 +357,7 @@ def _build_clip_group(ng):
 def surface_target(nt, include_poly=True, behind_xray=True):
     """Socket a material's final shader should feed: the polygon clip mix,
     else the viewport-region clip mix, else the Material Output surface.
-    The X-ray group sits in front of that socket: a shader goes behind it (its Shader input)."""
+    The X-ray and clay groups sit in front of that socket: a shader goes behind them (their Shader input)."""
     tgt = None
     if include_poly:
         from .overlays import POLY_MIX
@@ -372,12 +372,13 @@ def surface_target(nt, include_poly=True, behind_xray=True):
         out = next((n for n in nt.nodes if n.type == "OUTPUT_MATERIAL"), None)
         tgt = out.inputs["Surface"] if out is not None else None
     if behind_xray:                  # and behind the back-face colour: a shader swapped in goes under both
+        from .clay import NODE as CLAY
         from .xray import NODE
-        for name in (NODE, BACKFACE_GROUP):
-            if tgt is not None and tgt.links:
-                front = tgt.links[0].from_node
-                if front.name == name and "Shader" in front.inputs:
-                    tgt = front.inputs["Shader"]
+        while tgt is not None and tgt.links:
+            front = tgt.links[0].from_node
+            if front.name not in (CLAY, NODE, BACKFACE_GROUP) or "Shader" not in front.inputs:
+                break
+            tgt = front.inputs["Shader"]
     return tgt
 
 
@@ -1600,6 +1601,8 @@ LOOKS = (
     ("SHADELESS", "Shadeless", "Every tile's colours as they are, without any light"),
     ("XRAY", "X-ray", "Every tile as an X-ray in its own colours: points, splats and meshes add their colour "
                       "as light and hide nothing"),
+    ("CLAY", "Clay", "Every mesh and point tile in one matte colour, lit by the scene's lights, without its texture. "
+                     "Shaded face by face, so the borders between tiles do not show"),
 )
 XRAY_LOOKS = ("XRAY",)
 
@@ -1607,6 +1610,8 @@ XRAY_LOOKS = ("XRAY",)
 def current_look(props) -> str:
     if props.xray:
         return "XRAY"
+    if props.clay:
+        return "CLAY"
     return "SHADELESS" if props.shadeless else "LIT"
 
 
@@ -1631,7 +1636,7 @@ class OGC3D_OT_MetaClassesShow(Operator):
 
 
 class OGC3D_OT_MaterialLook(Operator):
-    """Material preset for every tile. Each one only sets the Shadeless and X-ray settings below"""
+    """Material preset for every tile. Each one only sets the Shadeless, X-ray and Clay settings"""
     bl_idname = "ogc3dtiles.material_look"
     bl_label = "Material Preset"
     bl_options = {"REGISTER", "UNDO"}
@@ -1645,10 +1650,14 @@ class OGC3D_OT_MaterialLook(Operator):
     def execute(self, context):
         props = context.scene.ogc3dtiles
         xr = self.look in XRAY_LOOKS
+        if props.clay and self.look != "CLAY":       # out first: the other looks work on the tile's own shader
+            props.clay = False
         if props.shadeless != (self.look == "SHADELESS"):
             props.shadeless = self.look == "SHADELESS"
         if props.xray != xr:
             props.xray = xr
+        if self.look == "CLAY" and not props.clay:
+            props.clay = True
         return {"FINISHED"}
 
 
@@ -1714,6 +1723,12 @@ def draw_panel(layout, props):
                          slider=True)
     layout.operator("ogc3dtiles.open_nodes", text="Open a tile's material",
                     icon="MATERIAL").kind = "TILE"
+    if props.clay:
+        row = layout.row(align=True)
+        row.prop(props, "clay_smooth", slider=True)
+        swatch = row.row(align=True)
+        swatch.scale_x = 0.35
+        swatch.prop(props, "clay_color", text="")
     if props.xray:           # the X-ray presets above turn it on; only its settings are shown here
         box = layout.box()
         box.label(text="X-ray", icon="XRAY")

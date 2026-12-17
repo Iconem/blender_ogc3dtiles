@@ -33,9 +33,9 @@ The button of the look in use stays pressed. With X-ray, its settings show under
 **Strength** for points, splats and meshes alike, and for meshes a **Meshes** checkbox (ticked by
 default; untick it to keep mesh tiles opaque) and *Mesh edges*.
 
-With Clay, its colour and **Smooth Normals** show under the presets. At 0, the default, each face is shaded by
-its own normal, and **the borders between tiles do not show**. Towards 1 the shading is smooth, but a photomesh
-carries no normals and Blender works them out tile by tile, so every border can show as a line. A texture's
+With Clay, its colour and **Smooth Normals** show under the presets. At 1, the default, the shading is smooth.
+A photomesh carries no normals and Blender works them out tile by tile, so every border between tiles can show as a
+line: at 0 each face is shaded by its own normal and **the borders do not show**. A texture's
 transparency is left out too: leaves drawn on a flat card become the card. It renders in EEVEE and Cycles. Blender's
 matcaps exist in *Solid* view only, where the borders of a photomesh's tiles do show.
 

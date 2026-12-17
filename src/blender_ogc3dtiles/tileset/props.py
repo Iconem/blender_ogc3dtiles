@@ -1085,6 +1085,13 @@ class TilesSceneProps(PropertyGroup):
                     "stays fluid; loading catches up once the view rests. 0 = no change",
         default=8.0, min=0.0, max=200.0,
     )
+    cycles_refresh_s: FloatProperty(
+        name="Cycles viewport: new tiles every (s)",
+        description="Cycles starts its picture again at every change. In a Cycles viewport with the view at rest, the "
+                    "tiles that finish loading go in together, this often, so that the picture has time to clear in "
+                    "between. 0: as they come",
+        default=4.0, min=0.0, soft_max=15.0, max=60.0, precision=1,
+    )
     gather_ms: FloatProperty(
         name="Gather tiles for (ms)",
         description="With the view at rest, tiles that finish loading are gathered for this long, then built "
@@ -1168,7 +1175,7 @@ class TilesSceneProps(PropertyGroup):
         name="Smooth Normals",
         description="0: each face is shaded by its own normal, and the borders between tiles do not show. "
                     "1: smooth shading; tiles without normals then show their borders as lines",
-        default=0.0, min=0.0, max=1.0, subtype="FACTOR", update=_on_clay_params,
+        default=1.0, min=0.0, max=1.0, subtype="FACTOR", update=_on_clay_params,
     )
     xray_strength: FloatProperty(
         name="Strength",

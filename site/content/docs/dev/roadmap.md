@@ -42,11 +42,11 @@ What is left of each:
 - The load threads' array work in C++ is not planned: it would not fill a view sooner (3 ms of processor time
   a tile over Rome, on threads that are not the limit).
 
-- [ ] A tile that fails to download keeps its parent on screen. cesium-native counts a failed tile as ready and
-  empty, so the parent gives way to its children and a hole stays where the failed one is. Seen on
-  17 December 2026 with a test server: a 404, and also a 503 that would have passed on a second try, since nothing
-  asks again. First step, in the binding: an asset accessor that asks again on 408, 429 and 5xx. The rest (a parent
-  kept for good under a child that cannot load) is cesium-native's.
+- [x] A failed download is asked again on 408, 429, 5xx and a lost connection (17 December 2026): in the add-on
+  with today's wheel, and as `RetryAssetAccessor` in the binding's v0.67 branch, used when the wheel has it.
+- [ ] A tile that cannot load keeps its parent on screen. cesium-native counts a failed tile as ready and empty, so
+  the parent gives way to its children and a hole stays, a 404 for instance. That part is cesium-native's:
+  [drafted](/dev/upstream#a-failed-tile-replaces-its-parent-with-a-hole), not posted.
 
 ## Performance and loading
 
@@ -83,7 +83,10 @@ Left to do:
 - [ ] Scenes behind a login (your own projects), through the add-on's key fields.
 - [ ] Other CRS than the UTM zones of WGS 84, and heights above the geoid.
 - [ ] COLMAP binary models (`.bin`), and lens distortion.
-- [ ] The picture projected onto the tiles from its camera, not only shown behind the view.
+- [x] The picture projected onto the tiles from its camera, in Cycles ([Projector](/features/labs#projector),
+  17 December 2026). In EEVEE it would take a projection in the tiles' material.
+- [ ] An east and north offset stored with the platform's scenes, beside the height: the Sacré-Cœur scan stands
+  2.4 m south of Google's church, and is put right by hand for now.
 
 ## Features parked for later
 

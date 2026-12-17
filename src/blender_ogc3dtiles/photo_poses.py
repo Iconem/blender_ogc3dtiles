@@ -222,10 +222,19 @@ def pick(photos: list, limit: int) -> list:
 def height_offset(record: dict) -> float:
     """Metres to raise a platform scene by, for it to meet Google 3D Tiles and every tileset at its true height.
     The platform stores the other way round, how far its viewer raises Google's tiles to meet the scene, and
-    3dtiled's tilesets of tilesets apply it to the scene's datasets with the same change of sign."""
-    tiles = (record.get("settings") or {}).get("tiles") or {}
+    3dtiled's tilesets of tilesets apply it to the scene's datasets with the same change of sign. Without one, the
+    offset typed for the viewer's Cesium mode, which moves the scene itself (3dtiled's order too).
+
+    A dataset's own matrix (``settings.shift``, the other half of what 3dtiled applies) has no part here: it puts
+    the dataset in the scene's frame, and the photos were placed in that frame."""
+    def number(v):
+        return isinstance(v, (int, float)) and not isinstance(v, bool) and bool(np.isfinite(v))
+
+    settings = record.get("settings") or {}
+    tiles = settings.get("tiles") or {}
     off = tiles.get("google3DTilesOffset")
-    if isinstance(off, bool) or not isinstance(off, (int, float)) or not np.isfinite(off) \
-            or tiles.get("google3DTilesUseCrsTransform") is False:
-        return 0.0
-    return -float(off) + 0.0
+    if number(off) and off and tiles.get("google3DTilesUseCrsTransform") is not False:
+        return -float(off)
+    cesium = settings.get("cesium") or {}
+    typed = cesium.get("offsetCesiumTerrainToPointcloud")
+    return float(typed) if cesium.get("useCesium") and number(typed) else 0.0

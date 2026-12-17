@@ -8,7 +8,7 @@ tree.
 Photogrammetry tiles carry no normals, and Blender then works them out tile by tile: at a tile's border the faces
 of the neighbour are missing, the normal differs on the two sides, and a plain material shows every border as a
 line. The clay is shaded with the faces' own normals instead ("True Normal"), which depend on nothing outside the
-face. Smooth Normals goes back to the vertex normals, borders included.
+face. Smooth Normals (1 by default) takes the vertex normals, borders included.
 
 Gaussian splats have Blender's own splat renderer, which ignores the material: they keep their colours.
 """

@@ -17,10 +17,19 @@ main branch and not in a release zip yet.
   ([Labs](/features/labs#photo-cameras)). Public scenes of app.iconem.com, UTM zones of WGS 84. Off by
   default, under *Beta features* in the preferences. *Show Pictures*, *Opacity* and *Front / Back* act on every
   photo camera. The photo camera that becomes the scene camera fetches its picture by itself, and the one before
-  lets its own go unless *Keep Picture* is ticked. *Height Offset* starts at the scene's own offset to Google 3D
-  Tiles (158 m for the Sacré-Cœur).
+  lets its own go unless *Keep Picture* is ticked. *Offset East / North / Height* move them all; the height starts
+  at the scene's own offset to Google 3D Tiles (158 m for the Sacré-Cœur), or to Cesium terrain when only that one
+  is set. **Add Projector** throws the picture back on the tiles from the camera, with its focal length and lens
+  shift, in Cycles ([Projector](/features/labs#projector)).
+- **Failed downloads are asked again.** A tile whose request met a 429, a 5xx or a lost connection stayed a gap
+  until the next Start, since cesium-native asks once. The add-on now asks up to four times, a little later each
+  time. A tile that does not exist on the server (404) still leaves a gap.
+- **Cycles viewport: fewer restarts while tiles load.** Each new tile makes Cycles start its picture again, up to
+  three times a second. New tiles now come in batches, every 4 s by default (*Cycles: new tiles every (s)*, LOD /
+  Streaming > Viewport Performance). Over Paris, in one run each: 29 restarts instead of 68, for the same loading
+  time. Once everything is loaded there is no restart, as before.
 - **Clay**, a fourth material preset beside Lit, Shadeless and X-ray: every mesh and point tile in one matte
-  colour, lit by the scene, shaded face by face so that the borders between tiles do not show
+  colour, lit by the scene. *Smooth Normals* at 0 shades face by face, which hides the borders between tiles
   ([Presets](/features/nodes-material#presets)).
 - **Labs tab**: Phases moves from its own sidebar tab to *Labs*, with Photo Cameras.
 - **Globe Navigation (beta): back to 1:1 before a render.** A render that starts with the Globe at another

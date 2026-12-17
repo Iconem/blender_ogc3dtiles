@@ -2030,6 +2030,7 @@ def stream_tick(context) -> bool:
     photo_cameras.sync(scene)                        # and the photo cameras stay on the Earth
     changed = _sync_streams(scene, props, now)
     _update_view(scene, props)
+    _state["cycles_view"] = not _io.RENDER_NOW[0] and _cycles_viewport()
     loaded = pending = visible = 0
     for st in _state["streams"].values():
         if st.get("datasets"):
@@ -2088,7 +2089,8 @@ def stream_tick(context) -> bool:
         _io.pool_park()                              # waiting pool objects beyond the ready ones: out of the depsgraph
     if _io.render_visibility_pending() and (
             _io.REBUILD_DUE[0] or now - _state.get("last_change_t", now) >= RENDER_SETTLE_S
-            or now - _io.RENDER_PENDING_SINCE[0] >= RENDER_MAX_AGE_S):
+            or now - _io.RENDER_PENDING_SINCE[0] >= RENDER_MAX_AGE_S
+            or (_state["cycles_view"] and changed)):     # with the tiles: a second later it restarts Cycles again
         _io.flush_render_visibility()
     return changed
 
@@ -2824,6 +2826,15 @@ GATHER_NAV_S = 0.15         # while the view moves: batches at most this far apa
 GATHER_MIN_TILES = 24       # a stream's first tiles are built as they come
 
 
+def _cycles_viewport() -> bool:
+    """A 3D view of any window shows its scene rendered by Cycles."""
+    for window in bpy.context.window_manager.windows:
+        if window.scene.render.engine == "CYCLES" and any(
+                a.type == "VIEW_3D" and a.spaces.active.shading.type == "RENDERED" for a in window.screen.areas):
+            return True
+    return False
+
+
 def _gather_s(props, st, now, navigating: bool) -> float:
     """Seconds between the steps that build this stream's tiles; 0: every step."""
     from .. import io as _io
@@ -2876,6 +2887,10 @@ def _tick_native(scene, props, st, now) -> bool:
     # gathering: does this step build, show and hide, or only ask cesium-native for the next tiles?
     gather = _gather_s(props, st, now, navigating)
     build = gather <= 0 or st.get("draining") or now - st.get("built_t", 0.0) >= gather
+    every = float(getattr(props, "cycles_refresh_s", 0.0))
+    if build and not navigating and _state.get("cycles_view") and every > 0 \
+            and not st.get("draining") and len(tiles) >= GATHER_MIN_TILES:
+        build = st.get("built_t", 0.0) < now - now % every      # on one clock: the tilesets change together
     st["hold"] = not build or bool(st.get("draining"))
     backend.tick()      # dispatches cesium-native main-thread work → builds tiles via callback
 
@@ -3827,6 +3842,7 @@ class OGC3D_PT_LodPanel(_OGC3DSidebar, Panel):
             col.prop(props, "imports_per_tick", text="Imports / tick")
             col.prop(props, "nav_build_ms", text="Build ms while navigating")
             col.prop(props, "gather_ms", text="Gather tiles for ms")
+            col.prop(props, "cycles_refresh_s", text="Cycles: new tiles every (s)")
             perf.prop(props, "idle_batches")
             col.prop(props, "max_elements_m", text="Max points / vertices (M, beta)")
             perf.prop(props, "tile_shaders")

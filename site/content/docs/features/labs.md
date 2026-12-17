@@ -11,6 +11,10 @@ box is ticked under *Preferences > Add-ons > OGC 3D Tiles > Beta features*: *Pho
 The photos of a photogrammetry project, each as a Blender camera where it was taken, over the tilesets of the
 same place.
 
+![A postcard of the Sacré-Cœur at half opacity over Google Photorealistic 3D Tiles, seen through its photo camera: the façade of the card on the façade of the tiles. Postcard: Musée Carnavalet - F. Fleury et Cie](/img/photo_camera_postcard.jpg)
+
+![The Photo Cameras section in the Labs tab, with the picture "III - Un projet néo-byzantin" of the same scene over Google Photorealistic 3D Tiles. The church stands 2.4 m beside the picture here: see Offset below](/img/photo_camera_panel.jpg)
+
 - **From an Iconem Scene**: paste the address the browser shows on a scene of a public project of
   [app.iconem.com](https://app.iconem.com) (`…/project/public/<id>/scene/<id>`). Each photo that has a pose
   becomes a camera with the photo's field of view and lens shift. *Photos at most* (200 by default) spreads
@@ -33,6 +37,19 @@ same place.
   picture over the scene, *Back* behind it, where no tile covers it. They are Blender's own *Background Images*
   of the camera (*Object Data* tab), which only show in the camera view (Numpad 0).
 
+### Projector
+
+**Add Projector** puts a Spot light at the lens of each selected photo camera, which throws the picture back on the scene
+as a slide projector would, in **Cycles** only: EEVEE has no textures in lights and shows a plain white spot.
+
+- It is a child of the camera and follows it: the light's shader reads the camera's focal length, sensor and lens
+  shift, so a camera that is zoomed or shifted keeps its picture in place.
+- What stands in front throws its shadow on what is behind: each surface the camera did not see stays dark.
+- With its *Power* as made, a white pixel on a white wall facing the camera renders white at any distance.
+- **Clay** tiles and a dark world show the picture alone; with the tiles' own textures the two multiply.
+- It fetches the picture if it is not there yet, and keeps it for as long as the light exists. The cross in the
+  panel removes the light.
+
 ### Downloads
 
 Importing cameras downloads no pictures. Only the picture that is shown is fetched, at full size, into the
@@ -48,11 +65,19 @@ set, by a tileset or a search, is kept, and the cameras are placed against it; w
 goes to the first photo. The collection can be chosen under *View source > Cameras of a
 collection*: the tiles the photos see are streamed, each photo at the render's size.
 
-**Height Offset** is the Empty's own *Location Z*, in metres along the vertical. Some platform scenes have a
+**Offset East, North and Height** are the Empty's own *Location*, in metres. Some platform scenes have a
 height base of their own, and store how far Google 3D Tiles must move to meet them (-158 m for the Sacré-Cœur).
 The cameras start raised by the opposite (158 m): they fit Google 3D Tiles, and the scene's clouds in a
 3dtiled tileset of tilesets, which raises them the same way. Over a cloud of such a scene loaded on its own, at its
-own heights, type 0.
+own heights, set Height to 0.
+
+A platform scene can also carry a shift of its data, as a matrix. It brings the data into the scene's frame, where the
+photos already are, so the cameras do not take it. This is how 3dtiled places them too.
+
+The platform stores a height only, so **a scene that stands beside Google's model is put right with East and North**.
+Measured on the Sacré-Cœur: the scan's church is 2.4 m south of Google's, with no turn and no change of size. The
+photo's pose and lens shift fit the scan to 2 pixels in 900; over Google 3D Tiles, *Offset North* at 2.38 m
+brings the picture onto the church.
 
 ### Limits
 

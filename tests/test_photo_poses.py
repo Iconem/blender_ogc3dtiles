@@ -95,3 +95,12 @@ def test_height_offset_is_the_opposite_of_what_the_viewer_moves_google_by():
     assert pp.height_offset(scene(google3DTilesOffset=-158, google3DTilesUseCrsTransform=False)) == 0.0
     for record in ({}, {"settings": None}, scene(), scene(google3DTilesOffset=None), scene(google3DTilesOffset=0)):
         assert pp.height_offset(record) == 0.0
+
+
+def test_height_offset_falls_back_on_the_one_typed_for_cesium():
+    cesium = {"useCesium": True, "offsetCesiumTerrainToPointcloud": 44.5, "autoDetectedOffset": 12}
+    assert pp.height_offset({"settings": {"cesium": cesium}}) == 44.5
+    assert pp.height_offset({"settings": {"cesium": cesium, "tiles": {"google3DTilesOffset": -158}}}) == 158.0
+    assert pp.height_offset({"settings": {"cesium": {**cesium, "useCesium": False}}}) == 0.0
+    del cesium["offsetCesiumTerrainToPointcloud"]                               # an automatic one aligns nothing
+    assert pp.height_offset({"settings": {"cesium": cesium}}) == 0.0

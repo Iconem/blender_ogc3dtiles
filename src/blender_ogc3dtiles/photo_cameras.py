@@ -7,8 +7,8 @@ objects.
 In the scene: one collection ``Photos · <name>`` with one Empty and the cameras under it. The Empty is the
 east-north-up frame at the first photo, parented to the Globe, so the cameras keep small coordinates and follow
 Globe Navigation and a re-anchor; ``sync`` puts it back on the Earth when the scene origin moves another way.
-That frame is the Empty's parent inverse: its own location, rotation and scale are the user's, and its Location Z
-is a height offset along the vertical, as on the Empty of a dataset (dataset_empties). A platform scene with a
+That frame is the Empty's parent inverse: its own location, rotation and scale are the user's, and its Location
+is an offset to the east, to the north and along the vertical, as on the Empty of a dataset (dataset_empties). A platform scene with a
 height base of its own says by how much Google 3D Tiles must move to meet it: the offset starts at the opposite,
 where a tileset of tilesets puts the same scene's clouds.
 A model with no CRS has no place on the Earth: its Empty sits at the Blender origin, to be moved by hand.
@@ -516,6 +516,58 @@ class OGC3D_OT_PhotoLoadPictures(Operator):
         return {"FINISHED"}
 
 
+class OGC3D_OT_PhotoProjector(Operator):
+    """Throw the picture of each selected photo camera on the scene, with a light at the camera (Cycles only: EEVEE
+    shows a white spot). Its picture is fetched when it is not there yet"""
+    bl_idname = "ogc3dtiles.photo_projector"
+    bl_label = "Add Projector"
+    bl_options = {"REGISTER", "UNDO"}
+
+    remove: BoolProperty(name="Remove", default=False, options={"HIDDEN", "SKIP_SAVE"})
+
+    @staticmethod
+    def _cams(context):
+        cams = [o for o in context.selected_objects if o.type == "CAMERA" and PHOTO in o]
+        o = context.active_object
+        if o is not None and o.type == "CAMERA" and PHOTO in o and o not in cams:
+            cams.append(o)
+        return cams
+
+    @classmethod
+    def poll(cls, context):
+        return bool(cls._cams(context))
+
+    @classmethod
+    def description(cls, _context, properties):
+        return "Delete the projector of each selected photo camera" if properties.remove else cls.__doc__
+
+    def execute(self, context):
+        from . import photo_projector
+        problems, n = [], 0
+        for cam in self._cams(context):
+            if self.remove:
+                n += photo_projector.remove(cam)
+                continue
+            path, problem = _fetch(*_source_of(cam))
+            img = None
+            if path:
+                try:
+                    img = bpy.data.images.load(path, check_existing=True)
+                except Exception as exc:             # noqa: BLE001
+                    problem = f"the picture could not be read: {exc}"
+            if img is None:
+                problems.append(f"{cam.name}: {problem}")
+                continue
+            img[PICTURE] = str(cam.get(PHOTO) or "")
+            photo_projector.add(cam, img, *(int(v) for v in cam[SIZE]))
+            n += 1
+        if problems:
+            self.report({"WARNING"}, f"{len(problems)} without a projector. {problems[0]}")
+        else:
+            self.report({"INFO"}, f"{n} projectors {'removed' if self.remove else 'added'}")
+        return {"FINISHED"}
+
+
 class OGC3D_PT_PhotoCameras(Panel):
     bl_space_type = "VIEW_3D"
     bl_region_type = "UI"
@@ -554,8 +606,22 @@ class OGC3D_PT_PhotoCameras(Panel):
         if photo and KEEP in o:
             col.prop(o, f'["{KEEP}"]', text="Keep Picture")
         empty = o.parent if photo else o if o is not None and o.get(SET) else None
-        if empty is not None and empty.get(SET):     # its Location Z, as on a dataset's Empty
-            col.prop(empty, "location", index=2, text="Height Offset")
+        if photo:
+            from . import photo_projector
+            light = photo_projector.of(o)
+            if light is None:
+                col.operator("ogc3dtiles.photo_projector", icon="LIGHT_SPOT")
+            else:
+                row = col.row(align=True)
+                row.prop(light.data, "energy", text="Projector")
+                row.prop(light, "hide_viewport", text="", emboss=False)
+                row.operator("ogc3dtiles.photo_projector", text="", icon="X").remove = True
+                if context.scene.render.engine != "CYCLES":
+                    col.label(text="The projector needs Cycles", icon="INFO")
+        if empty is not None and empty.get(SET):     # its own location, as on a dataset's Empty
+            off = self.layout.column(align=True)
+            for i, label in enumerate(("Offset East", "North", "Height")):
+                off.prop(empty, "location", index=i, text=label)
         if photo:
             box = self.layout.column(align=True)
             for key, label in (("photo_date", "Date"), ("photo_credits", "Credits")):
@@ -564,7 +630,7 @@ class OGC3D_PT_PhotoCameras(Panel):
 
 
 _CLASSES = (OGC3D_OT_PhotosFromPlatform, OGC3D_OT_PhotosFromColmap, OGC3D_OT_PhotoLookThrough,
-            OGC3D_OT_PhotoLoadPictures, OGC3D_PT_PhotoCameras)
+            OGC3D_OT_PhotoLoadPictures, OGC3D_OT_PhotoProjector, OGC3D_PT_PhotoCameras)
 
 
 def register():

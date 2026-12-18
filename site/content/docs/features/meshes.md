@@ -56,7 +56,12 @@ dataset made for Blender. The figures are on the [Performance](/dev/performance)
 A normal says which way a surface faces, so it decides how light shades it. Tiles that bring their own normals are
 shown with them. Most photogrammetry brings none, and Blender then averages the triangles around each vertex.
 
-![The Sacré-Cœur on Google Photorealistic 3D Tiles in clay, three times. Before 0.6.13: the dome is cut into patches of different greys. From the tiles, the default: the dome is smooth. Recompute, flat: every triangle of the dome shows](/img/normals_choices.jpg)
+![The Sacré-Cœur on Google Photorealistic 3D Tiles, four times. Before 0.6.13, in clay: the dome is cut into patches of different greys. From the tiles, the default: the dome is smooth. Recompute, flat: every triangle of the dome shows. Blender's Face Orientation overlay in Solid view: grey all over, with a few red slivers](/img/normals_choices.jpg)
+
+The fourth view is Blender's own check, *Face Orientation* in the viewport's overlays: a face seen from behind is red.
+Here the faces already looked outwards before 0.6.13 (the same few red slivers, at the borders of tiles), so the patches
+came from the vertices, not from faces turned the wrong way. On a tileset with red faces all over a surface, the faces
+themselves are wound inwards: no *Normals* choice repairs that, the tiles have to be exported again.
 
 **The problem.** That average only works between triangles that share their vertices. Photogrammetry often keeps a
 vertex twice, along a texture seam or around a triangle on its own, so the shading stops there: patches on a dome,

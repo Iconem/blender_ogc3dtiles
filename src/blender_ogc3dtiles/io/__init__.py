@@ -37,7 +37,7 @@ from ..node_writes import differs, put
 from ..tileset.origin import origin_lla
 from ..tileset.traversal import Tile, TileState, mat_mul, mat_translation
 
-USER_AGENT = "blender-ogc3dtiles/0.6.13"     # keep in step with blender_manifest.toml
+USER_AGENT = "blender-ogc3dtiles/0.6.14"     # keep in step with blender_manifest.toml
 TIMEOUT_S = 30
 COLLECTION_NAME = "3D Tiles"
 TILESETS_NAME = "Tilesets"                   # 3D Tiles / Tilesets: every tileset's collection

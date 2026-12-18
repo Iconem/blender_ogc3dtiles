@@ -10,7 +10,7 @@ box is ticked under *Preferences > Add-ons > OGC 3D Tiles > Beta features*: *Pho
 
 Photos as Blender cameras, each where it was taken, over the tilesets of the same place: those of a photogrammetry
 project, or any photo whose intrinsic and extrinsic parameters (lens, position, orientation) are known, such as archival
-imagery posed on the Iconem platform.
+imagery posed on the [Iconem platform](https://app.iconem.com).
 
 ![A postcard of the Sacré-Cœur at half opacity over Google Photorealistic 3D Tiles, seen through its photo camera: the façade of the card on the façade of the tiles. Postcard: Musée Carnavalet - F. Fleury et Cie](/img/photo_camera_postcard.jpg)
 
@@ -100,7 +100,7 @@ photos fit the scan they were placed on: left the picture, middle the scan seen 
 
 ![The same with the postcard of the façade: the picture, the scan through its camera, and both. Postcard: Musée Carnavalet - F. Fleury et Cie](/img/photo_camera_fit_postcard.jpg)
 
-Over another tileset they are as right as the scan's place on Earth. The Sacré-Cœur's scan stands 2.4 m south of
+Over the scan itself nothing has to move. Over another tileset the photos are as right as the scan's place on Earth. The Sacré-Cœur's scan stands 2.4 m south of
 Google's church (no turn, no change of size), so its photos do too. Moving the Empty 2.38 m along its Y (north)
 brings them onto Google's church. The lasting remedy is a shift on the scene itself, in the platform.
 

@@ -8,7 +8,7 @@ main branch and not in a release zip yet.
 
 ## Unreleased
 
-Nothing yet.
+- Nodes: Material: *Normals*, *Sharp Angle* and the two report lines are in a box of their own.
 
 ## 0.6.15 (2026-12-18)
 

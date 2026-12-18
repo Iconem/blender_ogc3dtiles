@@ -1752,11 +1752,12 @@ def draw_panel(layout, props):
         swatch = row.row(align=True)
         swatch.scale_x = 0.35
         swatch.prop(props, "backface_color", text="")
-    layout.prop(props, "tile_normals")
+    box = layout.box().column(align=True)           # Normals and what belongs to it, apart from the rest
+    box.prop(props, "tile_normals")
     if props.tile_normals != "FLAT":
-        layout.prop(props, "tile_sharp_angle")
+        box.prop(props, "tile_sharp_angle")
     for line in normals_report_lines():
-        layout.label(text=line, icon="INFO")
+        box.label(text=line, icon="INFO")
     from .io import addon_pref
     ng = bpy.data.node_groups.get(GROUP_NAME)
     if ng is not None and relit and addon_pref("beta_material_controls", False):

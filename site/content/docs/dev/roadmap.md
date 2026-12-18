@@ -67,11 +67,21 @@ What is left of each:
 
 - [ ] Texel resolution as a live view: every surface coloured by the size of one texture pixel on it, on a log
   scale with one colour per decade (0.1 mm, 1 mm, 1 cm, 10 cm, 1 m, 10 m, 100 m, 1 km) and a legend; most scans sit
-  between 0.1 mm and 10 cm. Asked on 18 December 2026. The likely way: one number per triangle worked out as the tile
-  loads, the square root of its area over its area in the texture times the texture's pixels, kept as a face
-  attribute and coloured like any other property in [Nodes: Metadata](/features/nodes-metadata), which already has the
-  ramps and the legend. Blender's shader nodes have no screen derivatives, so reading it from neighbouring pixels
-  would be Cycles with OSL only. For a mesh that is not tiles, the same number baked to a texture.
+  between 0.1 mm and 10 cm. Asked on 18 December 2026. The number is the same over a whole triangle: the square
+  root of its area over its area in the texture, divided by the texture's width in pixels. Three ways, none started:
+  - **Geometry Nodes, live, on any mesh** (the likely first one): a node group works the number out per face
+    (*Face Area*, and the UVs of the face's three corners through *Corners of Face*), keeps it as a face attribute,
+    and the material colours it. It would be one more of the *Demo graphs*, so it runs on tiles through the shared
+    geometry nodes and on a large mesh that is not tiles, in EEVEE and Cycles, with no baking.
+  - **At load, for tiles**: the same number as a face attribute, coloured in
+    [Nodes: Metadata](/features/nodes-metadata), which already has the ramps and the legend.
+  - **Cycles with OSL**: a script node reads how fast the UVs change from one screen pixel to the next (`Dx`, `Dy`),
+    so it gives texels per screen pixel as well. Cycles on the CPU or with OptiX only, not EEVEE: Blender's ordinary
+    shader nodes have no such derivative.
+- [ ] Normals that agree across tile borders. Each tile's normals are worked out from its own triangles, so a
+  vertex on a border is shaded from half of the surface around it, and a raking light can show the border. Joining
+  them needs the neighbour tile: a pass on Blender's main thread over the border vertices of tiles of the same level,
+  and nothing where two levels of detail meet. Not started; waiting for a tileset that shows it.
 
 ## Globe Navigation (beta)
 

@@ -1,5 +1,4 @@
 import defaultMdxComponents from 'fumadocs-ui/mdx';
-import { ImageZoom } from 'fumadocs-ui/components/image-zoom';
 import type { MDXComponents } from 'mdx/types';
 import { Mermaid } from '@/components/mermaid';
 import { SlideDeckEmbed } from '@/components/slide-deck';
@@ -12,7 +11,7 @@ const withBase = (src: unknown) =>
 export function getMDXComponents(components?: MDXComponents) {
   return {
     ...defaultMdxComponents,
-    // every screenshot opens full size on click. Images are authored as /img/... and left as such by the remark-image
+    // every screenshot opens large on a click, in one loop per page (lightbox.tsx). Images are authored as /img/... and left as such by the remark-image
     // plugin (useImport: false in source.config.ts): the basePath goes in here, since next/image leaves a plain string
     // src alone.
     img: ({ src, ...props }) => {
@@ -27,9 +26,16 @@ export function getMDXComponents(components?: MDXComponents) {
         );
       }
       return (
-      <ImageZoom
-        {...(props as React.ComponentProps<typeof ImageZoom>)}
-        src={typeof src === 'string' && src.startsWith('/') && !src.startsWith(`${basePath}/`) ? `${basePath}${src}` : (src as string)}
+      // opened large by the page's LightboxProvider (lightbox.tsx), which loops over every picture marked this way
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        loading="lazy"
+        {...(props as React.ComponentProps<'img'>)}
+        src={withBase(src)}
+        data-lightbox=""
+        tabIndex={0}
+        className={[(props as { className?: string }).className, 'cursor-zoom-in rounded-lg'].filter(Boolean).join(' ')}
+        style={{ maxWidth: '100%', height: 'auto' }}
       />
       );
     },

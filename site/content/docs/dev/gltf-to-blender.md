@@ -83,11 +83,20 @@ Before smooth normals are worked out, `native_mesh._smooth_ready` (17 December 2
   there, this step is the remedy. Ben Dyson's fork of the add-on welds vertices by position too;
 - turns back the triangles wound against most of their neighbours. Their normal pointed to the other side, so the
   50 degrees rule shaded them alone, with the same look. Google's tiles have some;
+- turns a triangle that shares no vertex with any other and faces away from the surface around it
+  (`_turn_lone`, 18 December 2026): the sum of the normals of the triangles in its grid cell and the 26 around it, a cell
+  being four times the median edge, and a turn when the cosine is under -0.5. Over the Sacré-Cœur on Google (3,453
+  tiles, 4.8 million triangles) 72 were turned this way, against 695 by their neighbours. Tiles without such a triangle
+  pay one `bincount`;
 - and splits a triangle whose shared normal would end 80 degrees or more from its own, after a run of gentle
   folds (`_against_own_side`): 47 triangles of the 652,000 were past 90 degrees after the joining, 7 with the split.
 
 It costs about 1.5 ms a tile (median) on a load thread. A tile's own normals are left as they
-are, unless *Normals* in Nodes: Material says to recompute them (`native_mesh.NORMALS`).
+are, unless *Normals* in Nodes: Material says to recompute them (`native_mesh.NORMALS`). Its triangles are checked
+against them: one wound against all three of its normals is wound the other way (`_wound_against_normals`), since
+Blender lights a back face from behind. The 50 degrees are *Sharp Angle* (`native_mesh.SKIRT_SHARP_DEG`, written
+from the scene at Start and on a change). `native_mesh.NORMALS_REPORT` counts what these steps did since Start, for
+the two lines under *Normals*.
 
 The better remedy is at the source: a converter that writes normals. rusty-tiles does since 0.4.1 when its
 source has them.

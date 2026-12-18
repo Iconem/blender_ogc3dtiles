@@ -61,18 +61,26 @@ shown with them. Most photogrammetry brings none, and Blender then averages the 
 The fourth view is Blender's own check, *Face Orientation* in the viewport's overlays: a face seen from behind is red.
 Here the faces already looked outwards before 0.6.13 (the same few red slivers, at the borders of tiles), so the patches
 came from the vertices, not from faces turned the wrong way. On a tileset with red faces all over a surface, the faces
-themselves are wound inwards: no *Normals* choice repairs that, the tiles have to be exported again.
+themselves are wound inwards. When the tiles bring normals that point outwards, the add-on turns those faces as they
+load (since 0.6.15). Without normals nothing says which side is out: the tiles have to be exported again.
 
 **The problem.** That average only works between triangles that share their vertices. Photogrammetry often keeps a
 vertex twice, along a texture seam or around a triangle on its own, so the shading stops there: patches on a dome,
-scattered darker triangles on a wall.
+scattered darker triangles on a wall. A triangle can also be wound the other way from the surface it lies on: Blender
+takes it for a back face and lights it from behind.
+
+![A photogrammetry wall, twice. Lit: two darker triangles on a smooth painted wall. In Solid view with Blender's Face Orientation overlay: red triangles scattered over the grey wall, each one a back face](/img/normals_wrong.jpg)
 
 **What the add-on does** to tiles without normals, as they load:
 
 - vertices at the same place are joined, so the shading goes on across them. The texture does not move;
-- a triangle wound the other way from its neighbours is turned back;
-- an edge sharper than 50 degrees stays sharp, and so does a real fold. The skirt around each tile, which hides cracks,
-  no longer bends the shading like a pillow (the sea off Nice, above).
+- a triangle wound the other way from its neighbours is turned back. So is a triangle on its own, with no neighbour
+  to compare with, when it faces away from the surface around it (since 0.6.15);
+- an edge sharper than *Sharp Angle* (50 degrees) stays sharp, and so does a real fold. The skirt around each tile,
+  which hides cracks, no longer bends the shading like a pillow (the sea off Nice, above).
+
+In tiles that bring normals, a triangle wound against its own normals is turned too (since 0.6.15): the normals say
+which side is out.
 
 ![A bumpy wall, before and after. Triangles with vertices of their own and triangles wound the other way showed as darker or lighter facets, and are gone. A real fold in the surface is still there](/img/normals_triangles.jpg)
 
@@ -83,6 +91,19 @@ scattered darker triangles on a wall.
 | *From the tiles* (default) | Almost always. The tiles' own normals when they have some, worked out as above when they have none |
 | *Recompute, smooth* | A tileset brings bad normals: facets, dark triangles or patches that stay with the default |
 | *Recompute, flat* | You want to see the triangles, or straight-edged buildings look inflated |
+
+**Sharp Angle**, under it, is the fold past which an edge stays sharp where normals are worked out. Lower it when
+straight-edged buildings look inflated; raise it when round shapes show facets. A change loads the tiles again, from
+the cache.
+
+![The same dome with Sharp Angle at 20, 50 and 180 degrees. At 20 the dome and the turret show flat facets. At 50 the dome is smooth and the walls keep their corners. At 180 the corners of the walls and the turret are rounded off](/img/normals_sharp_angle.jpg)
+
+Two lines under these fields say what loading did since Start: how many mesh tiles came with normals, the share of
+vertices joined and how many faces were turned. *0 with normals* and few vertices joined on a tileset that still shows
+darker triangles may mean its vertices are close but not at the same place, which joining does not catch: please
+[report it](https://github.com/Iconem/blender_ogc3dtiles/issues) with the tileset.
+
+To check a tileset yourself: *Solid* view, then *Face Orientation* in the viewport's Overlays. Red is a back face.
 
 Normals only show where light does: in *Solid* view, with *Lit* or *Clay* tiles, or with the shared shader nodes. With
 *Shadeless*, no choice changes anything. Between two tiles a line can remain, since each tile is worked out alone: with

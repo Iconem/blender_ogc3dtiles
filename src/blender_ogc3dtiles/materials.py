@@ -1715,6 +1715,29 @@ def _relight_sliders():
 OGC3D_RelightSliders = _relight_sliders()
 
 
+def normals_report_lines() -> list:
+    """What loading did to the normals of the mesh tiles since Start, in two short lines for the panel
+    (``native_mesh.NORMALS_REPORT``). Empty before any mesh tile is loaded."""
+    try:
+        from .tileset import native_mesh
+        r = dict(native_mesh.NORMALS_REPORT)
+    except Exception:                               # noqa: BLE001
+        return []
+    if not r.get("tiles"):
+        return []
+    worked = r["tiles"] - r["own"] - r["flat"]
+    first = f"{r['tiles']:,} mesh tiles: {r['own']:,} with normals, {worked:,} worked out"
+    if r["flat"]:
+        first += f", {r['flat']:,} flat"
+    joined = 100.0 * r["joined"] / r["verts"] if r["verts"] else 0.0
+    turned = r["turned"] + r["lone"] + r["against"]
+    share = 100.0 * turned / r["faces"] if r["faces"] else 0.0
+    second = f"{joined:.0f} % of vertices joined, {turned:,} faces turned"
+    if turned:
+        second += f" ({share:.2f} %)" if share < 10 else f" ({share:.0f} %)"
+    return [first, second]
+
+
 def draw_panel(layout, props):
     """Body of the collapsible "Materials" sub-panel."""
     from . import node_rows
@@ -1730,6 +1753,10 @@ def draw_panel(layout, props):
         swatch.scale_x = 0.35
         swatch.prop(props, "backface_color", text="")
     layout.prop(props, "tile_normals")
+    if props.tile_normals != "FLAT":
+        layout.prop(props, "tile_sharp_angle")
+    for line in normals_report_lines():
+        layout.label(text=line, icon="INFO")
     from .io import addon_pref
     ng = bpy.data.node_groups.get(GROUP_NAME)
     if ng is not None and relit and addon_pref("beta_material_controls", False):

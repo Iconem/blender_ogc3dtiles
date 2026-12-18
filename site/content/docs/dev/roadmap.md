@@ -56,6 +56,23 @@ What is left of each:
 - [ ] Keep tiles while orbiting, so that turning around a site does not unload and reload them. A switch
   exists in the code and is off: it costs 16 GB on an orbit until hidden tiles free their Blender images.
 
+- [ ] Foveated detail: full detail at the centre of the view and coarser tiles towards its edges, as CesiumJS does
+  (`foveatedScreenSpaceError`). The load *order* is already centre first in cesium-native
+  ([Which tiles load, and in which order](/dev/cesium-native#which-tiles-load-and-in-which-order)), but every tile is
+  held to the same error, and there is no hook: neither a priority callback as in 3DTilesRendererJS, nor an error
+  per tile. It needs that hook in cesium-native ([asked](/dev/upstream#still-open-opened-by-us)) or in the binding.
+  Not started.
+
+## Labs
+
+- [ ] Texel resolution as a live view: every surface coloured by the size of one texture pixel on it, on a log
+  scale with one colour per decade (0.1 mm, 1 mm, 1 cm, 10 cm, 1 m, 10 m, 100 m, 1 km) and a legend; most scans sit
+  between 0.1 mm and 10 cm. Asked on 18 December 2026. The likely way: one number per triangle worked out as the tile
+  loads, the square root of its area over its area in the texture times the texture's pixels, kept as a face
+  attribute and coloured like any other property in [Nodes: Metadata](/features/nodes-metadata), which already has the
+  ramps and the legend. Blender's shader nodes have no screen derivatives, so reading it from neighbouring pixels
+  would be Cycles with OSL only. For a mesh that is not tiles, the same number baked to a texture.
+
 ## Globe Navigation (beta)
 
 - [ ] The scale back to 1:1 before a render (*1:1 before a render*, on by default) is tested from the

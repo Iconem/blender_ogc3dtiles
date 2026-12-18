@@ -220,6 +220,35 @@ def _on_tile_normals(self, context):
         print(f"[3DTiles] tile normals: {e}")
 
 
+_sharp_angle_job = [None]
+
+
+def _on_tile_sharp_angle(self, context):
+    """native_mesh.SKIRT_SHARP_DEG follows the field. The tiles are loaded again once the value has stood still
+    for half a second: dragging the field calls this at every step."""
+    try:
+        from . import native_mesh
+        native_mesh.SKIRT_SHARP_DEG = float(self.tile_sharp_angle)
+        from ..ui import _state
+        if not _state["streams"]:
+            return
+        if _sharp_angle_job[0] is not None and bpy.app.timers.is_registered(_sharp_angle_job[0]):
+            bpy.app.timers.unregister(_sharp_angle_job[0])
+
+        def reload():
+            _sharp_angle_job[0] = None
+            try:
+                if _state["streams"]:
+                    bpy.ops.ogc3dtiles.reload_tiles()
+            except Exception as e:                # noqa: BLE001
+                print(f"[3DTiles] sharp angle: {e}")
+            return None
+        _sharp_angle_job[0] = reload
+        bpy.app.timers.register(reload, first_interval=0.5)
+    except Exception as e:                        # noqa: BLE001
+        print(f"[3DTiles] sharp angle: {e}")
+
+
 def _on_backface_color(self, context):
     try:
         from .. import materials
@@ -1477,11 +1506,19 @@ class TilesSceneProps(PropertyGroup):
             ("TILE", "From the tiles", "The tiles' own normals. Tiles without normals get smooth ones (flat ones when "
                                        "they have no texture either, as buildings do)"),
             ("SMOOTH", "Recompute, smooth", "Leave out the tiles' own normals and work them out from the faces: smooth, "
-                                            "split at edges sharper than 50 degrees"),
+                                            "split at edges sharper than Sharp Angle"),
             ("FLAT", "Recompute, flat", "Each face shaded by its own normal, as it is: the borders between tiles do not "
                                         "show, the triangles do"),
         ],
         default="TILE", update=_on_tile_normals,
+    )
+    tile_sharp_angle: FloatProperty(
+        name="Sharp Angle",
+        description="On mesh tiles whose normals are worked out (tiles without normals, or Recompute, smooth), an edge "
+                    "stays sharp when its two faces meet at more than this angle, in degrees. Lower: straight-edged "
+                    "buildings keep their corners, round shapes show more facets. Higher: smoother, and corners get "
+                    "rounded. 180 smooths nearly every edge. A change loads the tiles again",
+        default=50.0, min=0.0, max=180.0, soft_min=10.0, step=500, precision=0, update=_on_tile_sharp_angle,
     )
     backface_mode: EnumProperty(
         name="Faces",

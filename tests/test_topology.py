@@ -110,3 +110,56 @@ def test_normals_choice(monkeypatch):
     monkeypatch.setattr(nm, "NORMALS", "FLAT")
     p = nm.finalize_payload({"verts": V, "faces": F, "normals": n, "materials": [{"image": 0}]})
     assert p["normals"] is None and p["shade_flat"] is True
+
+
+def _with_lone(turned_ones):
+    """The wall, and three triangles a hair in front of it that share no vertex with it."""
+    V, F, _uv = _wall()
+    way = _side({"verts": V, "faces": F})[0]                  # the wall's side, along y
+    lone = []
+    for k, (x, z) in enumerate(((0.6, 0.6), (2.3, 1.4), (1.2, 3.1))):
+        t = np.array([[x, 0.01, z], [x + 0.5, 0.01, z], [x, 0.01, z + 0.5]])
+        if (np.cross(t[1] - t[0], t[2] - t[0])[1] * way > 0) == (k in turned_ones):
+            t = t[[0, 2, 1]]                                  # k in turned_ones: against the wall
+        lone.append(t)
+    n = len(V)
+    return (np.vstack([V] + lone), np.vstack([F, np.arange(n, n + 9, dtype=np.int32).reshape(-1, 3)]), way)
+
+
+def test_lone_triangles_against_the_surface_are_turned():
+    for wrong in ((), (0,), (0, 2), (0, 1, 2)):
+        V, F, way = _with_lone(wrong)
+        raw = _side({"verts": V, "faces": F})
+        assert (raw[-3:] != way).sum() == len(wrong)
+        p = nm.finalize_payload({"verts": V, "faces": F, "materials": [{"image": 0}]})
+        assert len(p["faces"]) == 35 and (_side(p) == way).all(), wrong
+    # a lone triangle across the wall is not against it: left as it is
+    V, F, way = _with_lone(())
+    V[-3:] = [[1.0, 0.0, 1.0], [1.0, 0.5, 1.0], [1.0, 0.0, 1.5]]
+    p = nm.finalize_payload({"verts": V.copy(), "faces": F.copy(), "materials": [{"image": 0}]})
+    q = (p["verts"] + p["offset"])[np.asarray(p["faces"])[-1]]
+    assert np.allclose(q, V[-3:])
+
+
+def test_faces_wound_against_their_normals_are_turned():
+    V, F, uv = _wall()
+    way = _side({"verts": V, "faces": F})[0]
+    normals = np.tile(np.float32((0, way, 0)), (96, 1))
+    G, w = F.copy(), uv.copy()
+    for f in (5, 13):
+        G[f] = G[f][[0, 2, 1]]
+        w[3 * f + 1], w[3 * f + 2] = uv[3 * f + 2], uv[3 * f + 1]
+    p = nm.finalize_payload({"verts": V, "faces": G, "uvs": w, "normals": normals, "materials": [{"image": 0}]})
+    assert len(p["verts"]) == 96 and (_side(p) == way).all()
+    corner = (p["verts"] + p["offset"])[np.asarray(p["faces"]).ravel()][:, (0, 2)]
+    assert np.allclose(corner, p["uvs"])                     # the texture did not move
+    back = nm.finalize_payload({"verts": V, "faces": F, "normals": -normals, "materials": [{"image": 0}]})
+    assert (_side(back) == -way).all()                       # a whole tile wound against its normals too
+
+
+def test_sharp_angle_follows_the_setting(monkeypatch):
+    counts = []
+    for deg in (5.0, 50.0, 180.0):
+        monkeypatch.setattr(nm, "SKIRT_SHARP_DEG", deg)
+        counts.append(int(nm.finalize_payload(_payload(1.0))["sharp_edge"].sum()))
+    assert counts[0] >= counts[1] >= counts[2] == 0 and counts[0] > 0

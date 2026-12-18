@@ -10,6 +10,20 @@ main branch and not in a release zip yet.
 
 Nothing yet.
 
+## 0.6.15 (2026-12-18)
+
+- **Sharp Angle**, under *Normals* in Nodes: Material: the fold past which an edge stays sharp where normals are
+  worked out. It was fixed at 50 degrees. Lower for straight-edged buildings, higher for round shapes
+  ([Normals](/features/meshes#normals)). A change loads the tiles again.
+- **More back faces turned as tiles load.** A triangle on its own, with no neighbour to compare with, is turned when it
+  faces away from the surface around it. In tiles that bring normals, a triangle wound against its own normals is
+  turned too. Both showed red in Blender's *Face Orientation* and darker when lit.
+- **Two lines under *Normals*** say what loading did since Start: mesh tiles with normals, vertices joined, faces
+  turned.
+- Docs: a click on a screenshot opens it large, and the left and right arrows go through every screenshot of the
+  page, with its caption. *Beta features* comes before *Labs* in the sidebar. Normals: what wrong normals look
+  like, and *Sharp Angle* at three values.
+
 ## 0.6.14 (2026-12-18)
 
 - **The photo projector works in EEVEE too.** The picture goes through the tiles' materials there, only while EEVEE renders

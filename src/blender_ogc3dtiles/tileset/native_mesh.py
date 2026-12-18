@@ -35,6 +35,7 @@ import math
 import os
 import sys
 import tempfile
+import threading
 import time
 
 import numpy as np
@@ -1409,7 +1410,8 @@ def _write_textures(payload) -> None:
 # attributes below), so that Blender's main thread only hands arrays over, is Ben Dyson's idea: his fork does it
 # (https://github.com/BenDyson-Arch/blender_ogc3dtiles/tree/experimental, issue 6 on jo-chemla's repository,
 # "mesh arrays, welded vertices, normals, edges, UVs, texture pixels"). The code here is written differently.
-SKIRT_SHARP_DEG = 50.0      # tiles without normals: edges sharper than this split the normals (io, the skirts)
+SKIRT_SHARP_DEG = 50.0      # tiles without normals: edges sharper than this split the normals (io, the skirts).
+                            # The scene's Sharp Angle (props.tile_sharp_angle) is written here at Start and on a change
 
 
 def _unit_normals(payload) -> None:
@@ -1541,34 +1543,138 @@ def _turn_back(payload, passes: int = 3) -> int:
         against ^= worst[f1] ^ worst[f2]
     n = int(turned.sum())
     if n:
-        F = F.copy()
-        F[turned] = F[turned][:, (0, 2, 1)]
-        payload["faces"] = F
-        i = np.flatnonzero(turned) * 3
-
-        def swap(uv):
-            if uv is None or len(uv) != len(F) * 3:
-                return uv
-            uv = np.array(uv)
-            uv[i + 1], uv[i + 2] = uv[i + 2], uv[i + 1].copy()
-            return uv
-        payload["uvs"] = swap(payload.get("uvs"))
-        if payload.get("overlay_uvs"):
-            payload["overlay_uvs"] = {tid: swap(uv) for tid, uv in payload["overlay_uvs"].items()}
+        _wind(payload, turned)
     return n
 
 
+def _wind(payload, turned) -> None:
+    """The marked triangles wound the other way, with their corners' UVs."""
+    F = np.array(payload["faces"])
+    F[turned] = F[turned][:, (0, 2, 1)]
+    payload["faces"] = F
+    i = np.flatnonzero(turned) * 3
+
+    def swap(uv):
+        if uv is None or len(uv) != len(F) * 3:
+            return uv
+        uv = np.array(uv)
+        uv[i + 1], uv[i + 2] = uv[i + 2], uv[i + 1].copy()
+        return uv
+    payload["uvs"] = swap(payload.get("uvs"))
+    if payload.get("overlay_uvs"):
+        payload["overlay_uvs"] = {tid: swap(uv) for tid, uv in payload["overlay_uvs"].items()}
+
+
+LONE_AGAINST = -0.5         # a lone triangle is turned when its normal is this far against the surface around it
+
+
+def _turn_lone(payload) -> int:
+    """Triangles on their own (no vertex shared with another one) that face away from the surface they lie on,
+    wound the other way. Photogrammetry leaves such triangles on a wall, a hair above it: ``_turn_back`` has no
+    neighbour to compare them with. They show as back faces (red in Blender's Face Orientation) and are lit from
+    the wrong side.
+
+    The surface around a triangle: the other triangles whose centre is in the same cell of a grid, or in one of the
+    26 cells around it (a cell is four times the median edge long). Returns how many were turned."""
+    F = np.asarray(payload["faces"])
+    if len(F) < 8:
+        return 0
+    use = np.bincount(F.ravel(), minlength=len(payload["verts"]))
+    lone = (np.take(use, F) == 1).all(axis=1)
+    li = np.flatnonzero(lone)
+    if not len(li) or len(li) * 2 > len(F):
+        return 0
+    P = np.take(np.asarray(payload["verts"], dtype=np.float32), F, axis=0)
+    cell = 4.0 * float(np.median(np.linalg.norm(P[:, 1] - P[:, 0], axis=1)))
+    if not cell > 0:
+        return 0
+    centre = P.mean(axis=1)
+    ijk = np.floor((centre - centre.min(axis=0)) / cell).astype(np.int64) + 1   # +1: room for the cells around
+    dims = ijk.max(axis=0) + 2
+    if float(dims[0]) * float(dims[1]) * float(dims[2]) >= 2.0 ** 62:
+        return 0
+    flat = (ijk[:, 0] * dims[1] + ijk[:, 1]) * dims[2] + ijk[:, 2]
+    step = np.array([(dx * dims[1] + dy) * dims[2] + dz for dx in (-1, 0, 1) for dy in (-1, 0, 1) for dz in (-1, 0, 1)])
+    wanted = flat[li][:, None] + step[None, :]                # the 27 cells of each lone triangle
+    near = np.flatnonzero(np.isin(flat, np.unique(wanted)) & ~lone)
+    if not len(near):
+        return 0
+
+    def normal(i):                                            # length: twice the area
+        return np.cross(P[i, 1] - P[i, 0], P[i, 2] - P[i, 0]).astype(np.float64)
+    cells, where = np.unique(flat[near], return_inverse=True)
+    n = normal(near)
+    field = np.stack([np.bincount(where, weights=n[:, k], minlength=len(cells)) for k in range(3)], 1)
+    at = np.minimum(np.searchsorted(cells, wanted), len(cells) - 1)
+    around = (field[at] * (cells[at] == wanted)[:, :, None]).sum(axis=1)
+    mine = normal(li)
+    cos = np.einsum("ij,ij->i", mine, around) / np.maximum(
+        np.linalg.norm(mine, axis=1) * np.linalg.norm(around, axis=1), 1e-30)
+    turned = np.zeros(len(F), dtype=bool)
+    turned[li[cos < LONE_AGAINST]] = True
+    if turned.any():
+        _wind(payload, turned)
+    return int(turned.sum())
+
+
+def _wound_against_normals(payload) -> int:
+    """In a tile with normals, the triangles wound against them, wound the other way. glTF says a triangle's front
+    is its counter-clockwise side and that its normals point out of it; where the two disagree Blender, like any
+    renderer, takes the triangle for a back face and lights it from behind: a darker triangle. Returns how many."""
+    F, N = payload.get("faces"), payload.get("normals")
+    if (F is None or N is None or not len(F) or payload.get("points") or payload.get("voxels") is not None
+            or len(N) != len(payload["verts"])):
+        return 0
+    F = np.asarray(F)
+    P = np.take(np.asarray(payload["verts"], dtype=np.float32), F, axis=0)
+    fn = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0])
+    given = np.take(np.asarray(N, dtype=np.float32).reshape(-1, 3), F, axis=0)
+    # against every one of its three normals, not their sum: a fold may put one normal on the other side
+    turned = (np.einsum("ik,ijk->ij", fn, given) < 0).all(axis=1)
+    if turned.any():
+        _wind(payload, turned)
+    return int(turned.sum())
+
+
+# What the steps above did to the mesh tiles loaded since Start (or since the last change of Normals), for the line
+# under Normals in Nodes: Material. Written by the load threads.
+NORMALS_REPORT = {"tiles": 0, "own": 0, "flat": 0, "verts": 0, "joined": 0, "faces": 0, "turned": 0, "lone": 0,
+                  "against": 0}
+_report_lock = threading.Lock()
+
+
+def reset_normals_report() -> None:
+    with _report_lock:
+        for k in NORMALS_REPORT:
+            NORMALS_REPORT[k] = 0
+
+
+def _report(**counts) -> None:
+    with _report_lock:
+        for k, v in counts.items():
+            NORMALS_REPORT[k] += int(v)
+
+
 def _smooth_ready(payload) -> None:
-    """What a tile without normals needs before Blender works them out (see above)."""
+    """What a tile without normals needs before Blender works them out (see above). A tile with normals only has
+    its triangles checked against them."""
     F = payload.get("faces")
-    if (not JOIN_SEAMS or F is None or not len(F) or payload.get("points") or payload.get("normals") is not None
-            or payload.get("shade_flat") or payload.get("vertex_part") is not None
-            or payload.get("voxels") is not None):
+    if not JOIN_SEAMS or F is None or not len(F) or payload.get("points") or payload.get("voxels") is not None:
+        return
+    n_v, n_f = len(payload["verts"]), len(F)
+    if payload.get("normals") is not None:
+        _report(tiles=1, own=1, verts=n_v, faces=n_f, against=_wound_against_normals(payload))
+        return
+    if payload.get("shade_flat") or payload.get("vertex_part") is not None:
+        _report(tiles=1, flat=1, verts=n_v, faces=n_f)
         return
     _join_seams(payload)
     _drop_degenerate(payload)
+    turned = lone = 0
     if len(payload["faces"]):
-        _turn_back(payload)
+        turned = _turn_back(payload)
+        lone = _turn_lone(payload)
+    _report(tiles=1, verts=n_v, joined=n_v - len(payload["verts"]), faces=n_f, turned=turned, lone=lone)
 
 
 def _against_own_side(V, F, fn, sharp, corner_edge) -> None:

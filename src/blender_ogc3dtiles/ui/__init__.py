@@ -1116,6 +1116,8 @@ class OGC3D_OT_StartStream(Operator):
         if props.is_streaming:
             self.report({"WARNING"}, "Already streaming")
             return {"CANCELLED"}
+        from ..tileset import native_mesh as _nm_report
+        _nm_report.reset_normals_report()           # the line under Normals counts from this Start
         items = _enabled_items(props)
         if not items:
             self.report({"ERROR"}, "No tileset URL")
@@ -1221,6 +1223,7 @@ def _start_stream(scene, props, st, choice, cache) -> None:
     from ..tileset import native_backend as _nb     # the preference, read here too: a value set from Python
     from ..tileset import native_mesh as _nm
     _nm.NORMALS = getattr(props, "tile_normals", "TILE")         # a file opened with another choice
+    _nm.SKIRT_SHARP_DEG = float(getattr(props, "tile_sharp_angle", 50.0))
     _nb.COARSE_GRID = bool(addon_pref("coarse_grid", True))      # does not call its update
     backend = make_backend(choice, max_sse=st["max_sse"] * _state.get("cap_factor", 1.0),
                            max_tiles=props.max_loaded_tiles,

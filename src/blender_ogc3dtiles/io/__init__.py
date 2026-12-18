@@ -37,7 +37,7 @@ from ..node_writes import differs, put
 from ..tileset.origin import origin_lla
 from ..tileset.traversal import Tile, TileState, mat_mul, mat_translation
 
-USER_AGENT = "blender-ogc3dtiles/0.6.14"     # keep in step with blender_manifest.toml
+USER_AGENT = "blender-ogc3dtiles/0.6.15"     # keep in step with blender_manifest.toml
 TIMEOUT_S = 30
 COLLECTION_NAME = "3D Tiles"
 TILESETS_NAME = "Tilesets"                   # 3D Tiles / Tilesets: every tileset's collection
@@ -2173,7 +2173,7 @@ def build_tile_from_payload(payload: dict, key: str, scene: bpy.types.Scene,
         # in, it bends the normals along every tile edge and each tile shades like a pillow, most visible on
         # flat water. Edges sharper than SKIRT_SHARP_DEG split the normals instead.
         try:
-            me.set_sharp_from_angle(angle=float(np.radians(SKIRT_SHARP_DEG)))
+            me.set_sharp_from_angle(angle=float(np.radians(_native_mesh.SKIRT_SHARP_DEG)))
         except Exception:                       # noqa: BLE001
             pass
     lap("normals")
@@ -2351,7 +2351,7 @@ def build_tile_from_payload(payload: dict, key: str, scene: bpy.types.Scene,
     return obj.name, data_names
 
 
-from ..tileset.native_mesh import SKIRT_SHARP_DEG  # noqa: E402
+from ..tileset import native_mesh as _native_mesh  # noqa: E402  (SKIRT_SHARP_DEG, read when a tile is built)
 
 
 def apply_payload_offset(matrix_rows, payload):

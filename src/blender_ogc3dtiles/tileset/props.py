@@ -1508,9 +1508,12 @@ class TilesSceneProps(PropertyGroup):
         default=True, update=_on_clip_materials,
     )
     # Labs: Texel Resolution (texel_view.py)
-    texel_bands: BoolProperty(
-        name="Bands", description="One flat colour per decade instead of colours that run into one another",
-        default=False, update=lambda self, context: _texel("on_bands", self, context))
+    texel_ramp: EnumProperty(
+        name="Colour Ramp",
+        description="How the colours go from one stop of the ramp to the next",
+        items=[("DISCRETE", "Discrete", "One flat colour per stop: the colour of 1 mm covers 1 mm to 1 cm"),
+               ("LINEAR", "Linear", "Colours that run into one another between the stops")],
+        default="LINEAR", update=lambda self, context: _texel("on_ramp", self, context))
     texel_tiles: BoolProperty(default=False, options={"HIDDEN"})
     texel_osl: BoolProperty(
         name="Read with OSL (Cycles)",

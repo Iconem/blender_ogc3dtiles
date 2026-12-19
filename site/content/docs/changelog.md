@@ -10,6 +10,15 @@ main branch and not in a release zip yet.
 
 Nothing yet.
 
+## 0.6.17 (2026-12-19)
+
+- **Texel resolution** (Labs, beta): *Bands* is now a choice between a **Discrete** and a **Linear** colour ramp. The
+  ramp shows in the panel as a scale, in Blender's ramp editor: stops can be moved, added and recoloured, the list
+  under it names the size at each stop, and *Reset the Colours* brings back the eight decades.
+- Release pages on GitHub list what changed in the version, under the install steps.
+- Docs: what a trial of normals joined across tile borders gave ([Roadmap](/dev/roadmap)), and how rusty-tiles
+  writes its vertices ([glTF to Blender](/dev/gltf-to-blender)).
+
 ## 0.6.16 (2026-12-19)
 
 - **Texel resolution** (Labs, beta): tiles or any textured mesh coloured by the size of one texture pixel on their

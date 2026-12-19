@@ -99,7 +99,10 @@ from the scene at Start and on a change). `native_mesh.NORMALS_REPORT` counts wh
 the two lines under *Normals*.
 
 The better remedy is at the source: a converter that writes normals. rusty-tiles does since 0.4.1 when its
-source has them.
+source has them. Its full-detail tiles are triangle soups, three vertices a triangle, since each triangle carries its own
+`source_triangle` feature id; its coarser tiles are split along texture seams only. The soup is
+joined all the same, with *Read feature metadata* on or off: 76 % of the vertices on a test tileset seen close, 46
+to 56 % on its coarser tiles.
 
 `native_mesh.FLAT_WITHOUT_NORMALS` (`"never"`, `"untextured"`, `"always"`) switches the rule.
 

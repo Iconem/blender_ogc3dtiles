@@ -125,14 +125,19 @@ Every face coloured by the size of one texture pixel on it, on a log scale: one 
 1 km. It shows where a scan is sharp and where its texture is stretched. It works on tiles and on any mesh that has a
 UV map and a texture, in EEVEE and Cycles, and nothing is baked.
 
-![On top, eight spheres with the legend's colours: purple at 0.1 mm per texel, then blue, cyan, green, yellow, orange, red and dark red at 1 km. Below, Google Photorealistic 3D Tiles over Paris coloured that way: green near the camera and yellow towards the horizon, with running colours on the left and flat bands on the right](/img/texel_resolution.jpg)
+![On top, eight spheres with the legend's colours: purple at 0.1 mm per texel, then blue, cyan, green, yellow, orange, red and dark red at 1 km. Below, Google Photorealistic 3D Tiles over Paris coloured that way: green near the camera and yellow towards the horizon, with running colours on the left and the Discrete ramp on the right](/img/texel_resolution.jpg)
+
+![The Texel Resolution panel: three buttons, the active object's texture size and median, the Discrete and Linear choice, the colour ramp with its stops, and the size each colour stands for](/img/texel_resolution_panel.jpg)
 
 - **On the Selected Meshes** and **On the Tiles** add a Geometry Nodes modifier, *OGC3D Texel Resolution*. It works
   the number out per face, keeps it as the face attribute `texel_size` (metres per texel) and puts a material of the
   same name on the mesh. Tiles that stream in later get it too, within a second.
 - **Remove** takes the modifier away: the meshes show their own materials again.
-- **Bands** gives one flat colour per decade: the colour of *1 mm* then covers 1 mm to 1 cm.
-- The legend's colours are the material's own colour ramp: change one in the panel and the view follows.
+- **Discrete** or **Linear** sets how the colours go from one stop to the next. *Discrete* gives one flat colour per
+  decade: the colour of *1 mm* then covers 1 mm to 1 cm. *Linear* lets the colours run into one another.
+- The scale under it is the material's own colour ramp, in Blender's ramp editor: move a stop, add one or change its
+  colour and the view follows. The list below names the size at each stop. **Reset the Colours** brings back the
+  eight decades.
 - Under the buttons, the active object's texture size and its median, smallest and largest texel size.
 - The view needs *Material Preview* or *Rendered* shading.
 

@@ -206,11 +206,7 @@ def ensure_material():
     links.new(log, span.inputs["Value"])
     ramp = nt.nodes.new("ShaderNodeValToRGB")
     ramp.name = "Ramp"
-    stops = ramp.color_ramp.elements
-    for k, (_e, _label, colour) in enumerate(DECADES):
-        el = stops[k] if k < 2 else stops.new(k / (len(DECADES) - 1))
-        el.position = k / (len(DECADES) - 1)
-        el.color = (*colour, 1.0)
+    reset_ramp(ramp)
     links.new(span.outputs[0], ramp.inputs[0])
     known = nt.nodes.new("ShaderNodeMix")
     known.data_type = "RGBA"
@@ -235,11 +231,36 @@ def ensure_material():
     return mat
 
 
-def set_bands(bands: bool) -> None:
-    """One flat colour per decade, or colours that run into one another."""
+def reset_ramp(ramp) -> None:
+    """The stops as made: one per decade (DECADES), evenly spread."""
+    stops = ramp.color_ramp.elements
+    while len(stops) > 1:
+        stops.remove(stops[-1])
+    for k, (_e, _label, colour) in enumerate(DECADES):
+        el = stops[0] if k == 0 else stops.new(k / (len(DECADES) - 1))
+        el.position = k / (len(DECADES) - 1)
+        el.color = (*colour, 1.0)
+
+
+def _ramp_node():
+    mat = bpy.data.materials.get(MATERIAL)
+    return mat.node_tree.nodes.get("Ramp") if mat is not None and mat.node_tree is not None else None
+
+
+def set_ramp(kind: str) -> None:
+    """DISCRETE: one flat colour per stop. LINEAR: colours that run into one another."""
     ramp = ensure_material().node_tree.nodes.get("Ramp")
     if ramp is not None:
-        ramp.color_ramp.interpolation = "CONSTANT" if bands else "LINEAR"
+        ramp.color_ramp.interpolation = "CONSTANT" if kind == "DISCRETE" else "LINEAR"
+
+
+def size_at(position: float) -> float:
+    """Metres per texel at a place along the ramp, 0 to 1: the ramp runs over the logarithm of the size."""
+    mat = bpy.data.materials.get(MATERIAL)
+    span = mat.node_tree.nodes.get("Range") if mat is not None and mat.node_tree is not None else None
+    lo, hi = ((span.inputs["From Min"].default_value, span.inputs["From Max"].default_value) if span is not None
+              else (DECADES[0][0], DECADES[-1][0]))
+    return 10.0 ** round(lo + position * (hi - lo), 4)
 
 
 def use_osl(mat, on: bool, width=1024, height=1024) -> bool:
@@ -418,7 +439,7 @@ class OGC3D_OT_TexelShow(Operator):
                 self.report({"WARNING"}, "Select a mesh that has a UV map")
                 return {"CANCELLED"}
         n = sum(show(o) for o in objects)
-        set_bands(props.texel_bands)
+        set_ramp(props.texel_ramp)
         if n < len(objects):
             self.report({"WARNING"}, f"{n} of {len(objects)} objects: the others have no UV map")
         else:
@@ -426,8 +447,23 @@ class OGC3D_OT_TexelShow(Operator):
         return {"FINISHED"}
 
 
-def on_bands(self, _context):
-    set_bands(self.texel_bands)
+def on_ramp(self, _context):
+    set_ramp(self.texel_ramp)
+
+
+class OGC3D_OT_TexelRampReset(Operator):
+    """Put the colour ramp back as it was made: one colour per decade, from 0.1 mm to 1 km"""
+    bl_idname = "ogc3dtiles.texel_ramp_reset"
+    bl_label = "Reset the Colours"
+    bl_options = {"REGISTER", "UNDO"}
+
+    def execute(self, context):
+        ramp = ensure_material().node_tree.nodes.get("Ramp")
+        if ramp is None:
+            return {"CANCELLED"}
+        reset_ramp(ramp)
+        set_ramp(context.scene.ogc3dtiles.texel_ramp)
+        return {"FINISHED"}
 
 
 def on_osl(self, context):
@@ -478,27 +514,39 @@ class OGC3D_PT_TexelResolution(Panel):
             shading = getattr(context.space_data, "shading", None)
             if shading is not None and shading.type not in ("MATERIAL", "RENDERED"):
                 layout.label(text="Material Preview or Rendered view", icon="INFO")
-        layout.prop(props, "texel_bands")
         if context.scene.render.engine == "CYCLES":
             layout.prop(props, "texel_osl")
-        mat = bpy.data.materials.get(MATERIAL)
-        ramp = mat.node_tree.nodes.get("Ramp") if mat is not None and mat.node_tree is not None else None
+        ramp = _ramp_node()
         if ramp is None:
             return
+        # the ramp is the scale: Blender's own editor, so stops can be moved, added and recoloured
+        scale = layout.column(align=True)
+        scale.label(text="One texel covers")
+        scale.row(align=True).prop(props, "texel_ramp", expand=True)
+        scale.template_color_ramp(ramp, "color_ramp", expand=False)
+        ends = scale.grid_flow(row_major=True, columns=3, even_columns=True, even_rows=True, align=True)
+        for text, side in ((format_size(size_at(0.0)), "LEFT"), ("log scale", "CENTER"),
+                           (format_size(size_at(1.0)), "RIGHT")):
+            cell = ends.row(align=True)
+            cell.alignment = side
+            cell.label(text=text)
         legend = layout.column(align=True)
-        legend.label(text="One texel covers")
         stops = ramp.color_ramp.elements
-        for k, (_e, label, _c) in enumerate(DECADES):
-            if k >= len(stops):
-                break
+        discrete = ramp.color_ramp.interpolation == "CONSTANT"
+        for k in range(min(len(stops), 12)):
             row = legend.row(align=True)
             swatch = row.row(align=True)
             swatch.scale_x = 0.4
             swatch.prop(stops[k], "color", text="")
+            label = format_size(size_at(stops[k].position))
+            if discrete:
+                last = k + 1 >= len(stops)
+                label = f"from {label}" if last else f"{label} to {format_size(size_at(stops[k + 1].position))}"
             row.label(text=label)
+        layout.operator("ogc3dtiles.texel_ramp_reset", icon="LOOP_BACK")
 
 
-_CLASSES = (OGC3D_OT_TexelShow, OGC3D_PT_TexelResolution)
+_CLASSES = (OGC3D_OT_TexelShow, OGC3D_OT_TexelRampReset, OGC3D_PT_TexelResolution)
 
 
 def _file_loaded(*_args):

@@ -108,33 +108,63 @@ to 56 % on its coarser tiles.
 
 ### Normals across tile borders
 
-`tileset/border_normals.py`. In the load thread, `prepare` keeps a tile's border vertices (on an edge with one face,
-and on no sharp edge), their place on Earth rounded to the millimetre, and the sum of the face normals around each.
-`Registry.add`, in the load thread too, finds the tiles around it (a grid of buckets by size and place), matches
-border vertices by place, and adds each side's sum to the other. Two tiles are matched when their sizes are within
-1.67 of each other and neither centre lies inside the other, which leaves out a tile and its own parent; two sides
-that meet at more than *Sharp Angle* stay apart. The main thread only writes (`io.flush_border_normals`, four times a
-second at most): Blender's corner normals are read once, the border corners replaced, and the whole written as a
-`custom_normal` corner attribute. A tile that leaves is forgotten and its neighbours keep their normals.
+`tileset/border_normals.py`, behind *Join across Tile Borders*. A tile's normals come from its own triangles, so a
+vertex on its border is shaded from the part of the surface the tile holds. Neighbouring tiles meet in two ways:
 
-That is the case of a shared border. RealityCapture's tiles overlap instead. Measured on a RealityCapture 1.3
-tileset of a scan (560 leaves in view, border edges of 1 cm): 2 % of a leaf's border vertices sit at the place of a
-vertex of a neighbouring leaf, and 92 % lie on a neighbour's surface, 2.4 cm (two or three triangles) inside the
-neighbour's own border in the median; 23 % of a leaf's vertices are on a neighbour's surface. The two tiles
-triangulate the overlap differently, so there is nothing to match by place. For this, `prepare` also keeps the
-normals of the tile's inner vertices (not on its border, not on a sharp edge) summed per cell of a grid, the cells
-one and a half border edges wide rounded up to a power of two in millimetres. A border vertex that shares no vertex
-with a neighbour is looked up in the neighbour's grid, in the 8 cells around it and weighted by how near each is,
-and takes that normal in place of its own, under the same *Sharp Angle* test. Two tiles that do share border
-vertices are not looked up beyond them, and fewer than 8 vertices found between two tiles count as a touch and are
-left. On that tileset 84 % of the leaves' border vertices take a neighbour's normal.
+- **A shared border** (rusty-tiles, tilers that cut one mesh): both tiles hold the same vertices along it.
+- **An overlap** (RealityCapture): each tile runs a few triangles into its neighbour, triangulated its own way, so no
+  vertex is shared and a tile's border vertex lies on the neighbour's surface.
 
-On the shared-border test tileset (69 tiles in view, 5,500 triangles each, before the overlap case was added):
-0.35 ms for `prepare` and 0.33 ms for `add` per tile alone on a thread, and 0.8 ms a tile on the main thread, half
-of it Blender working out the corner normals it would need to draw the tile anyway. On the RealityCapture tileset
-(773 tiles, about 8 neighbours each): `add` alone on a thread takes 3.2 ms a tile in the median (1.2 to 6.3 ms
-from the 10th to the 90th percentile), the main thread 1.4 ms a tile, and the grid about 58 KB a tile. `flush`
-does not wait for a load thread that is matching a tile: it comes back at the next step.
+**In the load thread, per tile** (`prepare`):
+
+1. The tile's vertices are already joined by position (above).
+2. An edge used by one triangle is a border edge, and its two vertices are border vertices. Those on a sharp edge are
+   left out.
+3. For every vertex: the sum of the normals of the triangles around it, weighted by area, in Earth's axes.
+4. For the border vertices: their place on Earth rounded to the millimetre, a hash of it, and that sum. The sum is
+   incomplete: the tile holds only part of the surface around such a vertex.
+5. For the inner vertices, whose sums are complete: the sums dropped into a 3D grid, one summed normal per cell that
+   holds a vertex. A cell is one and a half border edges wide, rounded up to a power of two in millimetres.
+
+**In the load thread, when the tile is registered** (`Registry.add`):
+
+1. Its neighbours are found in a grid of buckets by size and place: the 27 buckets around it, for its size class and
+   the ones above and below. A candidate is kept when the two sizes are within 1.67 of each other, the two bounding
+   spheres touch, and neither centre lies inside the other, which leaves out a tile and its own parent. The sphere is
+   worked out from the tile's own vertices, not read from the tileset, so every kind of bounding volume is served
+   alike. The cost is that of the neighbours, about 8, whatever the number of tiles loaded.
+2. Shared border: the two tiles' border hashes are intersected and the places checked. Each common vertex adds the
+   neighbour's sum to its own, so both tiles get the same normal, that of the whole surface around the vertex.
+3. Overlap: a border vertex not matched in step 2, inside the neighbour's sphere, is looked up in the neighbour's
+   grid, in the 8 cells around it and weighted by how near each is. Where the neighbour has inner vertices, the
+   border vertex takes that normal in place of its own.
+4. Three guards: two normals further apart than *Sharp Angle* are left alone (a real corner on a border); two tiles
+   that share border vertices are not looked up beyond them unless more vertices are found that way than are shared;
+   fewer than 8 vertices found between two tiles count as a touch and are left.
+5. Both directions are done at once: the tile already there is marked to be written again.
+
+**On the main thread** (`io.flush_border_normals`, four times a second at most): Blender's corner normals are read
+once, the corners of the changed border vertices replaced, and the whole written as a `custom_normal` corner
+attribute. It does not wait for a load thread that is matching a tile: it comes back at the next step. A tile that
+leaves is forgotten and its neighbours keep their normals.
+
+**What it applies to:** mesh tiles of the cesium-native backend that come without normals, whatever the tileset's
+layout (explicit or implicit tiling, any bounding volume): it works on the decoded mesh of each tile. Tried on
+tilesets with explicit tiling refined by replacement (rusty-tiles, RealityCapture, Google Photorealistic 3D Tiles);
+implicit tiling and additive refinement are not tried. Borders between two levels of detail are left as they are,
+no vertex is moved and no gap is closed. In the overlap case the normal is the neighbour's mean over a cell or
+two, not the neighbour's exact normal at that point.
+
+**Measured.** On a RealityCapture 1.3 tileset of a scan (560 leaves in view, border edges of 1 cm): 2 % of a
+leaf's border vertices sit at the place of a vertex of a neighbouring leaf, and 92 % lie on a neighbour's surface,
+2.4 cm (two or three triangles) inside the neighbour's own border in the median; 23 % of a leaf's vertices are on a
+neighbour's surface. 84 % of the leaves' border vertices take a neighbour's normal. Under a raking light the
+render changes along the tile borders only, 0.1 to 0.3 % of the pixels: the seams of that tileset are faint to
+begin with. `add` alone on a thread takes 3.2 ms a tile in the median (1.2 to 6.3 ms from the 10th to the 90th
+percentile, 773 tiles), the main thread 1.4 ms a tile, and the grid about 58 KB a tile. On the shared-border test
+tileset (69 tiles in view, 5,500 triangles each, before the overlap case was added): 0.35 ms for `prepare` and
+0.33 ms for `add` per tile alone on a thread, and 0.8 ms a tile on the main thread, half of it Blender working out
+the corner normals it would need to draw the tile anyway.
 
 ### What is joined, and what a file's vertex count says
 

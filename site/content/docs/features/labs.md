@@ -1,10 +1,10 @@
 ---
 title: "Labs"
-description: "Photo cameras and the phases timeline, in the sidebar's Labs tab"
+description: "Photo cameras, texel resolution and the phases timeline, in the sidebar's Labs tab"
 ---
 
 The sidebar's *Labs* tab holds tools that are still experiments, one folding section each. A section shows once its
-box is ticked under *Preferences > Add-ons > OGC 3D Tiles > Beta features*: *Photo cameras*, *Phases timeline*.
+box is ticked under *Preferences > Add-ons > OGC 3D Tiles > Beta features*: *Photo cameras*, *Texel resolution*, *Phases timeline*.
 
 ## Photo cameras
 
@@ -118,6 +118,37 @@ streamed through the photo camera of an archive picture of the colonnade and dra
 every column on its column in the picture. On the Sacré-Cœur scene, a postcard of the façade falls on the façade of
 Google 3D Tiles. A COLMAP model written the way the platform exports one lands its cameras within 0.05 mm of the
 platform's.
+
+## Texel resolution
+
+Every face coloured by the size of one texture pixel on it, on a log scale: one colour per decade from 0.1 mm to
+1 km. It shows where a scan is sharp and where its texture is stretched. It works on tiles and on any mesh that has a
+UV map and a texture, in EEVEE and Cycles, and nothing is baked.
+
+![On top, eight spheres with the legend's colours: purple at 0.1 mm per texel, then blue, cyan, green, yellow, orange, red and dark red at 1 km. Below, Google Photorealistic 3D Tiles over Paris coloured that way: green near the camera and yellow towards the horizon, with running colours on the left and flat bands on the right](/img/texel_resolution.jpg)
+
+- **On the Selected Meshes** and **On the Tiles** add a Geometry Nodes modifier, *OGC3D Texel Resolution*. It works
+  the number out per face, keeps it as the face attribute `texel_size` (metres per texel) and puts a material of the
+  same name on the mesh. Tiles that stream in later get it too, within a second.
+- **Remove** takes the modifier away: the meshes show their own materials again.
+- **Bands** gives one flat colour per decade: the colour of *1 mm* then covers 1 mm to 1 cm.
+- The legend's colours are the material's own colour ramp: change one in the panel and the view follows.
+- Under the buttons, the active object's texture size and its median, smallest and largest texel size.
+- The view needs *Material Preview* or *Rendered* shading.
+
+The number is the square root of the face's area over its area in the texture, divided by the texture's size in
+pixels. The texture's size is read from the first image texture of the object's materials: a mesh whose materials
+have textures of different sizes gets the first one's, and you can correct *Texture Width* and *Texture Height* on
+the modifier. Faces without area in the texture are grey.
+
+**Read with OSL (Cycles)** reads the same number without the modifier: an Open Shading Language script in the material
+measures how far the position and the UVs move from one screen pixel to the next. The material alone is then enough,
+on any object you put it on. It needs Cycles on the CPU or with OptiX, and the tick turns *Open Shading Language* on
+in the render settings. The script takes the texture size of the active object.
+
+Checked on Blender 5.3: the modifier's numbers are those of a direct calculation to 0.001 %, on triangles and quads
+and on a scaled object. Spheres set one decade apart render the same colours in EEVEE, in Cycles and in Cycles with
+OSL. On 2,657 Google tiles the modifiers took 3 seconds to add (1.1 ms a tile). The panel was opened in a window on one mesh; nobody has worked with it by hand yet.
 
 ## Phases
 

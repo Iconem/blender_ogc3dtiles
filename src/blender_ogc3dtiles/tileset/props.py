@@ -208,6 +208,14 @@ def _on_backface_mode(self, context):
         print(f"[3DTiles] backface mode: {e}")
 
 
+def _texel(name, self, context):
+    try:
+        from .. import texel_view
+        getattr(texel_view, name)(self, context)
+    except Exception as e:                        # noqa: BLE001
+        print(f"[3DTiles] texel resolution: {e}")
+
+
 def _on_tile_normals(self, context):
     """The load threads read native_mesh.NORMALS; the tiles already there are loaded again."""
     try:
@@ -1499,6 +1507,18 @@ class TilesSceneProps(PropertyGroup):
                     "the region itself); follows Alt+B on / off while enabled",
         default=True, update=_on_clip_materials,
     )
+    # Labs: Texel Resolution (texel_view.py)
+    texel_bands: BoolProperty(
+        name="Bands", description="One flat colour per decade instead of colours that run into one another",
+        default=False, update=lambda self, context: _texel("on_bands", self, context))
+    texel_tiles: BoolProperty(default=False, options={"HIDDEN"})
+    texel_osl: BoolProperty(
+        name="Read with OSL (Cycles)",
+        description="The size read by an Open Shading Language script from one screen pixel to the next, instead of "
+                    "the face attribute: the material alone is enough, on any object. Cycles on the CPU or with "
+                    "OptiX only; turns Open Shading Language on in the render settings. The script takes the "
+                    "texture size of the active object",
+        default=False, update=lambda self, context: _texel("on_osl", self, context))
     tile_normals: EnumProperty(
         name="Normals",
         description="The normals mesh tiles are shaded with. A change loads the tiles again",

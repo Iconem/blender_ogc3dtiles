@@ -1,8 +1,8 @@
 {
   "release": "media-screenshots",
-  "asset": "screenshots-7ea7f9af0e28.tar",
-  "sha256": "7ea7f9af0e28984f22fb4b366fd65f94dbe110a4efb3a3e6408ffff5658adda6",
-  "size": 30351360,
-  "files": 111,
-  "pushed": "2026-12-18"
+  "asset": "screenshots-94f24a20c78e.tar",
+  "sha256": "94f24a20c78e1a48fa6a63ba1fcec47fdfd06a053a991e3df89c5a2a9171661a",
+  "size": 30679040,
+  "files": 112,
+  "pushed": "2026-12-19"
 }

@@ -8,6 +8,14 @@ main branch and not in a release zip yet.
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.6.16 (2026-12-19)
+
+- **Texel resolution** (Labs, beta): tiles or any textured mesh coloured by the size of one texture pixel on their
+  surface, one colour per decade from 0.1 mm to 1 km, with a legend and the active object's median. A Geometry Nodes
+  modifier and a material, in EEVEE and Cycles; an OSL script reads the same number in Cycles without the modifier
+  ([Labs](/features/labs#texel-resolution)). Tick *Texel resolution* under Preferences, Beta features.
 - Nodes: Material: *Normals*, *Sharp Angle* and the two report lines are in a box of their own.
 
 ## 0.6.15 (2026-12-18)

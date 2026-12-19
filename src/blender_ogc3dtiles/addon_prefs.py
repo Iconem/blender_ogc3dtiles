@@ -214,6 +214,11 @@ class OGC3DTilesPreferences(AddonPreferences):
         description="In the sidebar's Labs tab: the photos of an Iconem platform scene or of a COLMAP model as "
                     "cameras where they were taken, with the picture in the camera view",
         default=False)
+    beta_texel_resolution: BoolProperty(
+        name="Texel resolution",
+        description="In the sidebar's Labs tab: meshes coloured by the size of one texture pixel on their "
+                    "surface, on a log scale from 0.1 mm to 1 km, through Geometry Nodes",
+        default=False)
     beta_terrain_blend: BoolProperty(
         name="Terrain blending",
         description="A 'Terrain blending' box on globe, terrain, Google and Bing entries: the "
@@ -373,6 +378,7 @@ class OGC3DTilesPreferences(AddonPreferences):
         col.prop(self, "beta_terrain_blend")
         col.prop(self, "beta_scatter")
         col.prop(self, "beta_photo_cameras")
+        col.prop(self, "beta_texel_resolution")
         col.prop(self, "beta_phases")
         sub = col.row()
         sub.active = self.beta_phases

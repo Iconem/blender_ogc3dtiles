@@ -103,6 +103,32 @@ source has them.
 
 `native_mesh.FLAT_WITHOUT_NORMALS` (`"never"`, `"untextured"`, `"always"`) switches the rule.
 
+### What is joined, and what a file's vertex count says
+
+Two vertices are joined when they sit at exactly the same place and agree on what else a vertex carries here: its
+colour, its feature id and, with *Read feature metadata* on, its other per-vertex properties. Normals are not
+compared: the step only runs on tiles without normals. UVs are not compared either: they are kept per face corner, so
+the texture keeps its seams. Vertices that are close but not equal stay apart.
+
+The share of vertices joined (the second line under *Normals* in Nodes: Material) says how the file was written. A
+closed triangle mesh has about two triangles per vertex. A file where every triangle has its own three vertices, a
+triangle soup, therefore holds six vertices per real one, and five in six are joined: about 83 %. Photogrammetry
+tiles doubled only along texture seams join 30 to 55 % (Google Photorealistic over Paris: 54 to 56 %).
+
+Where a soup comes from, measured on a 642-vertex sphere exported from Blender 5.3 (glTF exporter, defaults but for
+the line's own change):
+
+| Export | Vertices in the file |
+|---|---|
+| Shaded smooth | 729: doubled along UV seams only |
+| Shaded flat | 3,840: three per triangle, because each corner has its face's normal |
+| Shaded flat, *Normals* off | 729 |
+| No normals, no UVs | 642 |
+
+gltf-pipeline 4.1 leaves these counts as they are, with or without Draco. On import, Blender keeps the vertices of the
+file; *Merge Vertices* brings the smooth sphere back to 642 and leaves the flat one at 3,840, since it joins only
+vertices with equal normals.
+
 ### What it costs
 
 One thread, the 18 building tiles of [the lean benchmark](/dev/performance#3dtiled-lean-buildings) (1.37 M

@@ -112,3 +112,35 @@ def test_a_tile_that_leaves_and_comes_back_counts_once():
     reg.built("b", "B")
     assert np.allclose(reg.tiles["a"].total, first)
     assert reg.dirty == {"b"}                         # only the one that came back is written
+
+
+def test_overlapping_tiles_take_the_neighbours_inner_normal():
+    """RealityCapture's way: each tile runs into its neighbour with triangles of its own, no vertex shared."""
+    wave = lambda x, y: 0.2 * np.sin(2.0 * x) + 0.05 * y          # noqa: E731
+    a, Va, _Fa = _tile(0.0, 1.2, n=25, height=wave)
+    b, Vb, _Fb = _tile(0.93, 2.0, n=23, height=wave)              # 0.27 of overlap, other vertices
+    assert not len(np.intersect1d(a["keys"], b["keys"]))
+    reg = bn.Registry()
+    reg.add("a", a)
+    reg.built("a", "A")
+    reg.add("b", b)
+    reg.built("b", "B")
+    ta, tb = reg.tiles["a"], reg.tiles["b"]
+    assert not ta.merged.any() and ta.near_hit.any() and tb.near_hit.any()
+    # the border that lies within the other tile: x = 1.2 for a, x = 0.93 for b; and of the outer rim (y = 0 or 1,
+    # where both tiles end) only what is within a cell of the other's inner vertices. Never the far ends
+    xa = a["cell"][:, 0] * bn.GRID
+    assert (np.abs(xa[ta.near_hit] - 1.2) < 1e-6).sum() >= 23 and (xa[ta.near_hit] > 0.93 - 0.2).all()
+    xb = b["cell"][:, 0] * bn.GRID
+    assert (np.abs(xb[tb.near_hit] - 0.93) < 1e-6).sum() >= 21 and (xb[tb.near_hit] < 1.2 + 0.2).all()
+    # and the normal taken is the surface's there, closer than the tile's own half view of it
+    at = ta.near_hit & (np.abs(xa - 1.2) < 1e-6)
+    p = a["cell"][at] * bn.GRID
+    true = np.stack([-0.4 * np.cos(2.0 * p[:, 0]), np.full(len(p), -0.05), np.ones(len(p))], -1)
+    true /= np.linalg.norm(true, axis=1)[:, None]
+    took = ta.near[at] / np.linalg.norm(ta.near[at], axis=1)[:, None]
+    own = a["acc"][at] / np.linalg.norm(a["acc"][at], axis=1)[:, None]
+    err = lambda n: np.degrees(np.arccos(np.clip((n * true).sum(axis=1), -1, 1))).max()   # noqa: E731
+    assert err(took) < 0.5 * err(own)
+    out = {name: (corners, normals) for name, corners, normals, _n in reg.flush()}
+    assert set(out) == {"A", "B"} and len(out["A"][0]) == len(out["A"][1])

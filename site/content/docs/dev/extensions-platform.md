@@ -25,7 +25,15 @@ matching `blender_version_min` and `blender_version_max`, so the platform serves
 all; macOS Intel and the ARM builds of Windows and Linux have no wheel.
 
 On GitHub, a version tag builds the six zips and attaches them to its release, next to the plain zip and
-`index.json`. By hand, *Actions > release extension > Run workflow* with *platform_zips* ticked builds them as
+`index.json`. Since 0.6.19 that index lists them too (`scripts/build_repo_index.py`): Blender allows several
+entries for one extension when no two fit the same Blender, and offers each user the one for their platform and
+version. The six zips are listed as their manifests say; the plain zip is listed three times, for Blender before
+5.0 on every platform and for 5.0 and for 5.1 and later on the platforms without a wheel, each entry differing
+by `blender_version_min`, `blender_version_max` and `platforms` only. So an install or an update from Blender
+brings the backend where there is one. Tried on Windows: Blender 5.3 takes the `cp313` zip and imports the
+backend from it, Blender 4.5 the plain zip. A packaged build imports the wheel Blender installed with it even
+when an older one, from the preferences of an earlier plain build, sits earlier on Python's path
+(`backend._import_bundled`). By hand, *Actions > release extension > Run workflow* with *platform_zips* ticked builds them as
 artifacts, attaches them to a release when *release_tag* is given, and uploads them to the platform when
 *publish_extensions* is ticked. The upload to the platform is only ever done by hand.
 
@@ -36,7 +44,7 @@ One authenticated request per zip:
 ```
 curl -X POST https://extensions.blender.org/api/v1/extensions/ogc_3dtiles_streaming/versions/upload/ \
   -H "Authorization: Bearer $TOKEN" \
-  -F "version_file=@ogc_3dtiles_streaming-0.6.18-cp313-windows_x64.zip" \
+  -F "version_file=@ogc_3dtiles_streaming-0.6.19-cp313-windows_x64.zip" \
   --form-string "release_notes=..."
 ```
 

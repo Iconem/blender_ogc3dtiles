@@ -56,16 +56,6 @@ jobs:
           mkdir blender && tar -xJf blender.tar.xz -C blender --strip-components=1
           ./blender/blender -b --command extension validate "${{ steps.zip.outputs.name }}"
 
-      # index.json: what makes the release a repository Blender can read. Added once in Preferences > Get Extensions
-      # > Repositories as https://github.com/<owner>/blender_ogc3dtiles/releases/latest/download/index.json,
-      # Blender then offers each new version. The zip is named in it by a relative path, next to the index.
-      - name: Repository index, for updates from Blender
-        run: |
-          mkdir repo && cp "${{ steps.zip.outputs.name }}" repo/
-          ./blender/blender -b --command extension server-generate --repo-dir repo
-          cp repo/index.json index.json
-          cat index.json
-
       - uses: actions/upload-artifact@v4
         with:
           name: extension
@@ -85,7 +75,7 @@ jobs:
           else
             gh release create "$TAG" --title "$TAG" --notes-file notes.md
           fi
-          gh release upload "$TAG" "$ZIP" index.json --clobber
+          gh release upload "$TAG" "$ZIP" --clobber
 
   # Zips with the wheel inside, for extensions.blender.org: one per platform, for each Python Blender ships
   # (cp311: Blender 5.0, cp313: 5.1 and later). Built and attached on every version tag, so that a release is
@@ -140,3 +130,45 @@ jobs:
             echo "uploading $z"
             curl -sS --fail-with-body -X POST               "https://extensions.blender.org/api/v1/extensions/ogc_3dtiles_streaming/versions/upload/"               -H "Authorization: Bearer $TOKEN"               -F "version_file=@$z"               --form-string "release_notes=See https://blender-3dtiles.iconem.com/changelog/"
           done
+
+  # index.json: what makes the release a repository Blender can read. Added once in Preferences > Get Extensions
+  # > Repositories as https://github.com/<owner>/blender_ogc3dtiles/releases/latest/download/index.json, Blender
+  # then offers each new version. It lists the zips with the wheel inside for their platform and Blender version,
+  # and the plain zip for the rest (scripts/build_repo_index.py), so an install or an update from Blender brings
+  # the cesium-native backend where there is one. Made last, from the zips of the two jobs above, and attached
+  # once: a release never shows an index that lacks the zips with the wheel. When those were not built, or
+  # failed, the index is the plain zip alone.
+  repository-index:
+    needs: [package, platform-zips]
+    if: always() && needs.package.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: extension*
+          path: dist/all
+          merge-multiple: true
+
+      - name: Build the index
+        run: |
+          curl -sSL --fail --retry 5 --retry-delay 10 --retry-all-errors -o blender.tar.xz https://download.blender.org/release/Blender4.5/blender-4.5.2-linux-x64.tar.xz
+          mkdir blender && tar -xJf blender.tar.xz -C blender --strip-components=1
+          ls -l dist/all
+          python scripts/build_repo_index.py --blender ./blender/blender --zips dist/all --out index.json
+          cat index.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: repository-index
+          path: index.json
+
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release_tag || github.ref_name }}
+        run: gh release upload "$TAG" index.json --clobber

@@ -155,7 +155,7 @@ def import_binding(submodules=()):
     missing = None
     for name in ((_binding_name[0],) if _binding_name[0] else BINDING_NAMES):
         try:
-            pkg = importlib.import_module(name)
+            pkg = _import_bundled(name) or importlib.import_module(name)
         except ModuleNotFoundError as exc:
             if exc.name != name:
                 raise
@@ -166,6 +166,31 @@ def import_binding(submodules=()):
         _binding_name[0] = name
         return pkg
     raise missing
+
+
+def _import_bundled(name):
+    """In a build that carries the wheel: the binding Blender installed with the extension, even when an older
+    one sits earlier on the path. A wheel installed from the preferences of an earlier, Python-only build can
+    be in the user's scripts/modules folder (a Blender the user can't write to), which Python searches before
+    the extensions' own site-packages; this build has no button to replace it. None when not such a build, when
+    the binding is already imported, or when there is no bundled one."""
+    if name in sys.modules or not is_packaged():
+        return None
+    import importlib.machinery  # noqa: PLC0415
+    import importlib.util  # noqa: PLC0415
+    own = [p for p in sys.path if p.replace("\\", "/").rstrip("/").endswith("site-packages")
+           and "/.local/" in p.replace("\\", "/")]
+    spec = importlib.machinery.PathFinder.find_spec(name, own) if own else None
+    if spec is None or spec.loader is None:
+        return None
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    try:
+        spec.loader.exec_module(mod)
+    except BaseException:
+        sys.modules.pop(name, None)
+        raise
+    return mod
 
 
 def probe_cesium() -> tuple:

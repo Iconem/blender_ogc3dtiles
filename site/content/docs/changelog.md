@@ -10,6 +10,20 @@ main branch and not in a release zip yet.
 
 Nothing yet.
 
+## 0.6.19 (2026-12-19)
+
+- **Join across Tile Borders** now also joins tiles that overlap, as RealityCapture writes them: each tile runs a
+  few triangles into its neighbour without sharing a vertex, so 0.6.18 found almost nothing to join there (2 % of
+  the border vertices of a RealityCapture scan). A border vertex now takes the normal its neighbour has at that
+  place: 84 % of them on the same scan ([Normals](/features/meshes#normals)).
+- **Installing from Blender brings the cesium-native backend.** The repository now serves the zip with the backend
+  inside on Blender 5.0 and later for Windows x64, Linux x64 and macOS on Apple Silicon, so there is no button to
+  press in the preferences after an install or an update; other Blender versions and systems get the plain add-on
+  as before ([Installation](/guide/installation)). The quick-install links are one per system.
+- A build with the backend inside uses that backend even when an older one, installed from the preferences
+  before, is still on disk.
+- Slides, *Under the hood*: a page on normals when the tiles bring none.
+
 ## 0.6.18 (2026-12-19)
 
 - **Join across Tile Borders**, under *Normals* in Nodes: Material, on by default: neighbouring tiles of the same

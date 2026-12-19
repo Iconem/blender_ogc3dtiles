@@ -62,12 +62,14 @@ The add-on is a Blender extension, for Blender 4.2 or newer (Gaussian splats nee
    Repository*, with this URL and *Check for Updates on Startup* ticked:
    `https://github.com/Iconem/blender_ogc3dtiles/releases/latest/download/index.json`
 2. Still in Get Extensions, search *OGC 3D Tiles* and press Install. Blender then offers each new
-   version there. Without a repository: download `ogc_3dtiles_streaming-<version>.zip` from the
-   [Releases](../../releases) page and use *Install from Disk* in the same drop-down.
-3. For the cesium-native backend (faster; raster overlays, point clouds, splats, voxels,
-   Cesium ion, the globe and terrain need it): open the add-on preferences and press **Install wheel from GitHub
-   Release**, then restart Blender. No compiler is needed. Without it, the pure Python
-   backend streams mesh tilesets.
+   version there. Without a repository: download a zip from the [Releases](../../releases) page and use
+   *Install from Disk* in the same drop-down.
+3. The cesium-native backend (faster; raster overlays, point clouds, splats, voxels, Cesium ion, the globe
+   and terrain need it) comes with the add-on on Blender 5.0 and later for Windows x64, Linux x64 and macOS
+   on Apple Silicon: the repository serves the zip that carries it, as do the `-cp313-` (Blender 5.1+) and
+   `-cp311-` (Blender 5.0) zips of a release. On Blender 4.2 to 4.5 and other systems: open the add-on
+   preferences and press **Install cesium-native-python library**, then restart Blender. No compiler is
+   needed. Without it, the pure Python backend streams mesh tilesets.
 
 The documentation's *Installation* page has more: installing from a terminal, building the zip
 from a checkout, where the wheels come from.

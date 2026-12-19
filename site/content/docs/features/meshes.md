@@ -101,10 +101,17 @@ the cache.
 **Join across Tile Borders**, on by default, gives neighbouring tiles the same normals along their common border
 (since 0.6.18). Each tile's normals come from its own triangles, so a border vertex was shaded from the half of the
 surface its tile holds, and a thin line showed between two tiles under a raking light. Both sides now take the normal
-of the whole surface there. It works where neighbouring tiles of the same level of detail meet at the same vertices,
-as rusty-tiles writes them; where two levels of detail meet, and on tilesets whose tiles overlap or end in skirts
-(Google Photorealistic 3D Tiles), nothing is changed. A real corner of the surface on a border stays sharp. A third
-line under the fields counts the border vertices joined.
+of the whole surface there. Neighbouring tiles of the same level of detail meet in one of two ways, and both are
+handled:
+
+- **A shared border**, as rusty-tiles writes it: both tiles hold the same vertices along it, and each vertex gets the
+  normal of the faces of both tiles around it.
+- **An overlap**, as RealityCapture writes it (since 0.6.19): each tile runs a few triangles into its neighbour, with
+  triangles of its own, so no vertex is shared. A tile's border vertex then lies on the neighbour's surface, and takes
+  the normal the neighbour has at that place.
+
+Where two levels of detail meet, nothing is changed. A real corner of the surface on a border stays sharp. A third
+line under the fields counts the border vertices that took a neighbour's normal.
 
 ![A lit surface made of many tiles, three times. With each tile's own normals: thin lines along the tile borders. With Join across Tile Borders: no lines. The difference between the two: a grid of thin lines, the tile borders](/img/normals_borders.jpg)
 

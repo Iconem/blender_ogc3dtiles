@@ -9,6 +9,7 @@ import { shot } from '@assets/shots';
 const lodCamera = shot('lod_camera_view.jpg');
 const metadataNodes = shot('nodes_metadata.jpg');
 const relight = shot('nodes_relight.jpg');
+const normalsBorders = shot('normals_borders.jpg');
 
 export const design: DesignSystem = {
   palette: { bg: '#ffffff', text: '#0a0a0a', accent: '#C2570A' },
@@ -531,6 +532,26 @@ const P06bConvert: Page = () => (
   </Frame>
 );
 
+const P06cNormals: Page = () => (
+  <Frame eyebrow="glTF to Blender" title="Normals, when the tiles bring none">
+    <TwoCol
+      leftWidth={900}
+      left={
+        <Bullets size={24}>
+          <Li k="Why">scans come without normals, often as loose triangles: flat facets, dark triangles, a line at each tile border.</Li>
+          <Li k="Join">vertices at the same place become one, per tile, so a normal can average the faces around it.</Li>
+          <Li k="Sharp Angle">faces that meet at more than 50 degrees keep their edge: a wall stays a wall.</Li>
+          <Li k="Turned faces">a lone triangle wound against its neighbours is turned back.</Li>
+          <Li k="Shared borders">two tiles with the same border vertices add their halves: one normal for both sides.</Li>
+          <Li k="Overlaps">RealityCapture tiles run a few triangles into each other: a border vertex takes the neighbour's normal there.</Li>
+          <Li k="Where">all of it in the load threads, numpy only; the main thread writes one attribute, about 1 ms a tile.</Li>
+        </Bullets>
+      }
+      right={<Shot src={normalsBorders} width={820} height={300} fit="contain" caption="Each tile's own normals, joined across the borders, and the difference: the tile borders" />}
+    />
+  </Frame>
+);
+
 const P07Groups: Page = () => (
   <Frame eyebrow="Shared node groups" title="Thousands of tiles, one graph per kind">
     <TwoCol
@@ -685,6 +706,7 @@ export default [
   P05Backends,
   P06Threads,
   P06bConvert,
+  P06cNormals,
   P07Groups,
   P08Clip,
   P09Cameras,

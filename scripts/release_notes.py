@@ -34,13 +34,14 @@ def notes(tag: str, repo: str) -> str:
         "",
         "- **With updates, from Blender:** Preferences > Get Extensions > Repositories > + > Add Remote Repository, "
         f"with the URL `https://github.com/{repo}/releases/latest/download/index.json`. Then search *OGC 3D Tiles* "
-        "in Get Extensions, and press *Install wheel from GitHub Release* in the add-on's preferences for the "
-        "cesium-native backend (recommended).",
+        "in Get Extensions. On Blender 5.0 and later for Windows x64, Linux x64 and macOS ARM, Blender takes the "
+        "zip with the cesium-native backend inside: nothing else to install.",
         f"- **One zip with the backend inside:** `ogc_3dtiles_streaming-{version}-cp313-<platform>.zip` for Blender "
         "5.1 and later, `-cp311-` for Blender 5.0 (Windows x64, Linux x64, macOS ARM). Preferences > Get "
         "Extensions > Install from Disk, and nothing else to install.",
-        f"- **The plain zip**, `{zip_name}`, for other Blender versions and platforms: Install from Disk, then "
-        "*Install wheel from GitHub Release* in the add-on's preferences.",
+        f"- **The plain zip**, `{zip_name}`, for Blender 4.2 to 4.5 and other platforms (also what the repository "
+        "serves there): Install from Disk, then *Install cesium-native-python library* in the add-on's preferences "
+        "for the cesium-native backend (recommended).",
         "",
         f"More in the [installation guide]({DOCS}/guide/installation).",
         "",

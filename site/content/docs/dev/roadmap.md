@@ -69,11 +69,12 @@ What is left of each:
   per decade from 0.1 mm to 1 km, with a legend. Geometry Nodes and a material, and an OSL script for Cycles
   ([Labs](/features/labs#texel-resolution), 0.6.16). Still open: a mesh with several texture sizes takes the first
   one's; the same number at load as a tile property in [Nodes: Metadata](/features/nodes-metadata).
-- [x] Normals that agree across tile borders (0.6.18, *Join across Tile Borders* under Normals): neighbours of the
-  same level share the normals of their common border vertices. Tried on a rusty-tiles 0.4.2 tileset made from a
-  mesh without normals (85 tiles, 351,000 triangles): 11,494 border vertices joined, the render changes along the
-  tile borders only (1.4 % of the pixels), for 0.8 ms a tile on Blender's main thread. Still open: borders where two
-  levels of detail meet, and a run on a real scan (Dura Europos).
+- [x] Normals that agree across tile borders (*Join across Tile Borders* under Normals). 0.6.18: neighbours of the
+  same level that share their border vertices, tried on a rusty-tiles 0.4.2 tileset made from a mesh without normals
+  (85 tiles, 351,000 triangles): 11,494 border vertices joined, the render changes along the tile borders only
+  (1.4 % of the pixels), for 0.8 ms a tile on Blender's main thread. 0.6.19: neighbours that overlap without sharing
+  a vertex, as RealityCapture writes them: 84 % of the leaves' border vertices of a scan take the neighbour's normal.
+  Still open: borders where two levels of detail meet, and a look by eye over a whole scan under a raking light.
 
 ## Globe Navigation (beta)
 

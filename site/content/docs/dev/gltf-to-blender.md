@@ -117,9 +117,24 @@ that meet at more than *Sharp Angle* stay apart. The main thread only writes (`i
 second at most): Blender's corner normals are read once, the border corners replaced, and the whole written as a
 `custom_normal` corner attribute. A tile that leaves is forgotten and its neighbours keep their normals.
 
-On the test tileset (69 tiles in view, 5,500 triangles each): 0.35 ms for `prepare` and 0.33 ms for `add` per tile
-alone on a thread, and 0.8 ms a tile on the main thread, half of it Blender working out the corner normals it would
-need to draw the tile anyway.
+That is the case of a shared border. RealityCapture's tiles overlap instead. Measured on a RealityCapture 1.3
+tileset of a scan (560 leaves in view, border edges of 1 cm): 2 % of a leaf's border vertices sit at the place of a
+vertex of a neighbouring leaf, and 92 % lie on a neighbour's surface, 2.4 cm (two or three triangles) inside the
+neighbour's own border in the median; 23 % of a leaf's vertices are on a neighbour's surface. The two tiles
+triangulate the overlap differently, so there is nothing to match by place. For this, `prepare` also keeps the
+normals of the tile's inner vertices (not on its border, not on a sharp edge) summed per cell of a grid, the cells
+one and a half border edges wide rounded up to a power of two in millimetres. A border vertex that shares no vertex
+with a neighbour is looked up in the neighbour's grid, in the 8 cells around it and weighted by how near each is,
+and takes that normal in place of its own, under the same *Sharp Angle* test. Two tiles that do share border
+vertices are not looked up beyond them, and fewer than 8 vertices found between two tiles count as a touch and are
+left. On that tileset 84 % of the leaves' border vertices take a neighbour's normal.
+
+On the shared-border test tileset (69 tiles in view, 5,500 triangles each, before the overlap case was added):
+0.35 ms for `prepare` and 0.33 ms for `add` per tile alone on a thread, and 0.8 ms a tile on the main thread, half
+of it Blender working out the corner normals it would need to draw the tile anyway. On the RealityCapture tileset
+(773 tiles, about 8 neighbours each): `add` alone on a thread takes 3.2 ms a tile in the median (1.2 to 6.3 ms
+from the 10th to the 90th percentile), the main thread 1.4 ms a tile, and the grid about 58 KB a tile. `flush`
+does not wait for a load thread that is matching a tile: it comes back at the next step.
 
 ### What is joined, and what a file's vertex count says
 

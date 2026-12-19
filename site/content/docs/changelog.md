@@ -10,6 +10,15 @@ main branch and not in a release zip yet.
 
 Nothing yet.
 
+## 0.6.18 (2026-12-19)
+
+- **Join across Tile Borders**, under *Normals* in Nodes: Material, on by default: neighbouring tiles of the same
+  level of detail share their normals along their common border, so no thin line shows between two tiles under a
+  raking light. For tilesets whose tiles meet at the same vertices, as rusty-tiles writes them; others are left as
+  they are ([Normals](/features/meshes#normals)). A third line under *Normals* counts the border vertices joined.
+- Release pages and the installation guide say which zip carries the cesium-native backend and which needs it
+  installed from the preferences.
+
 ## 0.6.17 (2026-12-19)
 
 - **Texel resolution** (Labs, beta): *Bands* is now a choice between a **Discrete** and a **Linear** colour ramp. The

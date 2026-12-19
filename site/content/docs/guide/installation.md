@@ -15,7 +15,7 @@ version itself.
 access allowed in Preferences > System > Network). Blender offers to add the repository and installs the
 add-on from it.
 
-[Drag me into Blender: OGC 3D Tiles Streaming](https://github.com/Iconem/blender_ogc3dtiles/releases/latest/download/ogc_3dtiles_streaming-0.6.17.zip?repository=https%3A%2F%2Fgithub.com%2FIconem%2Fblender_ogc3dtiles%2Freleases%2Flatest%2Fdownload%2Findex.json&blender_version_min=4.2.0)
+[Drag me into Blender: OGC 3D Tiles Streaming](https://github.com/Iconem/blender_ogc3dtiles/releases/latest/download/ogc_3dtiles_streaming-0.6.18.zip?repository=https%3A%2F%2Fgithub.com%2FIconem%2Fblender_ogc3dtiles%2Freleases%2Flatest%2Fdownload%2Findex.json&blender_version_min=4.2.0)
 
 By hand, the same result:
 
@@ -44,6 +44,14 @@ Installed this way, the add-on is updated by installing a newer zip over it.
    [Releases](https://github.com/Iconem/blender_ogc3dtiles/releases) page.
 2. In Blender: Preferences, Get Extensions, the drop-down arrow at the top right, *Install from Disk*.
 3. Open the sidebar of the 3D viewport (**N**): there is a **3D Tiles** tab.
+
+### A zip with the backend inside
+
+Each release also has six zips that carry the cesium-native backend, so there is nothing to install after the
+add-on: `ogc_3dtiles_streaming-<version>-cp313-<platform>.zip` for Blender 5.1 and later, and `-cp311-` for
+Blender 5.0, each for Windows x64, Linux x64 and macOS on Apple Silicon. Install one the same way, with *Install
+from Disk*. The backend in it is the one of that release: a newer one comes with the next zip, not from the
+preferences. On other Blender versions and platforms, take the plain zip and install the backend as below.
 
 ## Allow Online Access
 
@@ -76,14 +84,14 @@ No compiler is needed: the button downloads the build that matches your Blender 
 Install a zip from a terminal:
 
 ```text
-blender --command extension install-file -r user_default -e ogc_3dtiles_streaming-0.6.17.zip
+blender --command extension install-file -r user_default -e ogc_3dtiles_streaming-0.6.18.zip
 ```
 
 Build the zip from a checkout with Blender's own packager:
 
 ```text
 blender --command extension build --source-dir src/blender_ogc3dtiles --output-dir dist
-blender --command extension validate dist/ogc_3dtiles_streaming-0.6.17.zip
+blender --command extension validate dist/ogc_3dtiles_streaming-0.6.18.zip
 ```
 
 ## Details

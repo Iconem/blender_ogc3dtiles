@@ -469,6 +469,11 @@ class _GlbPreparer:
         # the tile's matrix in ECEF with the payload's offset, here rather than on the main thread
         # (after the Image Plane press, which moves the offset)
         native_mesh.tile_matrices(payload, tile_ecef_matrix(T, rtc, up_axis))
+        border = payload.get("border")
+        if border is not None:                      # matched with its neighbours here, off the main thread
+            from .border_normals import REGISTRY
+            REGISTRY.add(key, border)
+            payload["border"] = True
         n_prims = int(len(payload["faces"])) if not payload["points"] else int(len(payload["verts"]))
         return ReadyTile(key, "", [], T, n_prims, rtc, up_axis, payload)
 
@@ -1131,7 +1136,7 @@ def _shared_externals(cs, cache_dir, max_loads):
     tp = cs.async_.NativeTaskProcessor(int(TASK_THREADS)) if TASK_THREADS else cs.async_.NativeTaskProcessor()
     asys = cs.async_.AsyncSystem(tp)
     copts = cs.curl.CurlAssetAccessorOptions()
-    copts.user_agent = "blender-ogc3dtiles/0.6.17 cesium-native-python"   # manifest version
+    copts.user_agent = "blender-ogc3dtiles/0.6.18 cesium-native-python"   # manifest version
     try:
         # the manylinux curl only knows Red Hat's CA bundle path; on other Linux
         # distributions every HTTPS request fails without a CA file (issue 9)

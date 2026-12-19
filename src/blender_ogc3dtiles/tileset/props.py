@@ -231,6 +231,17 @@ def _on_tile_normals(self, context):
 _sharp_angle_job = [None]
 
 
+def _on_tile_border_normals(self, context):
+    try:
+        from . import native_mesh
+        native_mesh.BORDER_NORMALS = bool(self.tile_border_normals)
+        from ..ui import _state
+        if _state["streams"]:
+            bpy.ops.ogc3dtiles.reload_tiles()
+    except Exception as e:                        # noqa: BLE001
+        print(f"[3DTiles] border normals: {e}")
+
+
 def _on_tile_sharp_angle(self, context):
     """native_mesh.SKIRT_SHARP_DEG follows the field. The tiles are loaded again once the value has stood still
     for half a second: dragging the field calls this at every step."""
@@ -1542,6 +1553,13 @@ class TilesSceneProps(PropertyGroup):
                     "buildings keep their corners, round shapes show more facets. Higher: smoother, and corners get "
                     "rounded. 180 smooths nearly every edge. A change loads the tiles again",
         default=50.0, min=0.0, max=180.0, soft_min=10.0, step=500, precision=0, update=_on_tile_sharp_angle,
+    )
+    tile_border_normals: BoolProperty(
+        name="Join across Tile Borders",
+        description="Where normals are worked out, neighbouring tiles of the same level of detail share them along "
+                    "their common border: no line between two tiles under a raking light. For tilesets whose tiles "
+                    "meet at the same vertices; others are left as they are. A change loads the tiles again",
+        default=True, update=_on_tile_border_normals,
     )
     backface_mode: EnumProperty(
         name="Faces",

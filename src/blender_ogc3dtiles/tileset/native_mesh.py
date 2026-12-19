@@ -1464,6 +1464,7 @@ def _shading(payload) -> None:
 # * a triangle wound against its neighbours, folded by the photogrammetry or by a simplification. Its normal points
 #   to the other side, so it passed for a sharp fold and was shaded alone: a darker triangle on a smooth wall.
 JOIN_SEAMS = True
+BORDER_NORMALS = True       # tiles whose normals are worked out share them along their borders (border_normals)
 NORMALS = "TILE"            # "TILE": the tile's own when it has some; "SMOOTH": always worked out; "FLAT" (props)
 _HASH = np.array((0x9E3779B97F4A7C15, 0xC2B2AE3D27D4EB4F, 0x165667B19E3779F9), dtype=np.uint64)
 
@@ -1836,6 +1837,15 @@ def tile_matrices(payload, ecef) -> None:
         shift[:3, 3] = off
         M = M @ shift
     payload["tile_ecef"] = M
+    if BORDER_NORMALS and payload.get("sharp_edge") is not None and payload.get("normals") is None \
+            and not payload.get("shade_flat"):
+        try:
+            from . import border_normals
+            payload["border"] = border_normals.prepare(
+                payload.get("verts"), payload.get("faces"), payload.get("edges"), payload.get("corner_edge"),
+                payload.get("sharp_edge"), M, SKIRT_SHARP_DEG)
+        except Exception:                   # noqa: BLE001  (the tile keeps its own normals)
+            payload["border"] = None
     if payload.get("points") and not payload.get("splats"):
         try:
             payload["tile_ecef_inv"] = np.linalg.inv(M)

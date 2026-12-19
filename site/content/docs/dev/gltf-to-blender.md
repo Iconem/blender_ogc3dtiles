@@ -106,6 +106,21 @@ to 56 % on its coarser tiles.
 
 `native_mesh.FLAT_WITHOUT_NORMALS` (`"never"`, `"untextured"`, `"always"`) switches the rule.
 
+### Normals across tile borders
+
+`tileset/border_normals.py`. In the load thread, `prepare` keeps a tile's border vertices (on an edge with one face,
+and on no sharp edge), their place on Earth rounded to the millimetre, and the sum of the face normals around each.
+`Registry.add`, in the load thread too, finds the tiles around it (a grid of buckets by size and place), matches
+border vertices by place, and adds each side's sum to the other. Two tiles are matched when their sizes are within
+1.67 of each other and neither centre lies inside the other, which leaves out a tile and its own parent; two sides
+that meet at more than *Sharp Angle* stay apart. The main thread only writes (`io.flush_border_normals`, four times a
+second at most): Blender's corner normals are read once, the border corners replaced, and the whole written as a
+`custom_normal` corner attribute. A tile that leaves is forgotten and its neighbours keep their normals.
+
+On the test tileset (69 tiles in view, 5,500 triangles each): 0.35 ms for `prepare` and 0.33 ms for `add` per tile
+alone on a thread, and 0.8 ms a tile on the main thread, half of it Blender working out the corner normals it would
+need to draw the tile anyway.
+
 ### What is joined, and what a file's vertex count says
 
 Two vertices are joined when they sit at exactly the same place and agree on what else a vertex carries here: its

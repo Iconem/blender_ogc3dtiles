@@ -69,15 +69,11 @@ What is left of each:
   per decade from 0.1 mm to 1 km, with a legend. Geometry Nodes and a material, and an OSL script for Cycles
   ([Labs](/features/labs#texel-resolution), 0.6.16). Still open: a mesh with several texture sizes takes the first
   one's; the same number at load as a tile property in [Nodes: Metadata](/features/nodes-metadata).
-- [ ] Normals that agree across tile borders. Each tile's normals are worked out from its own triangles, so a
-  vertex on a border is shaded from half of the surface around it, and a raking light can show the border. Tried on
-  2026-12-19 on a rusty-tiles 0.4.2 tileset made from a mesh without normals (85 tiles, 351,000 triangles): its tiles
-  do not overlap and neighbours hold the same border vertices, 9 to 24 % of a tile's vertices; each tile's normal
-  there was 2.5 degrees off the shared one (median, 14.5 at most). A trial pass in Blender gave every border corner
-  the normal of both sides, written as a `custom_normal` corner attribute: all 20,146 border vertices found their
-  twin, and a render changed along the tile borders only (1.5 % of the pixels). It took 6 ms a tile, most of it
-  reading the mesh back. Left to do: the pass in the stream, where a neighbour arrives later, leaves, or is replaced
-  by another level of detail.
+- [x] Normals that agree across tile borders (0.6.18, *Join across Tile Borders* under Normals): neighbours of the
+  same level share the normals of their common border vertices. Tried on a rusty-tiles 0.4.2 tileset made from a
+  mesh without normals (85 tiles, 351,000 triangles): 11,494 border vertices joined, the render changes along the
+  tile borders only (1.4 % of the pixels), for 0.8 ms a tile on Blender's main thread. Still open: borders where two
+  levels of detail meet, and a run on a real scan (Dura Europos).
 
 ## Globe Navigation (beta)
 

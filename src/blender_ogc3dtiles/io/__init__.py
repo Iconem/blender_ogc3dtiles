@@ -37,7 +37,7 @@ from ..node_writes import differs, put
 from ..tileset.origin import origin_lla
 from ..tileset.traversal import Tile, TileState, mat_mul, mat_translation
 
-USER_AGENT = "blender-ogc3dtiles/0.6.17"     # keep in step with blender_manifest.toml
+USER_AGENT = "blender-ogc3dtiles/0.6.18"     # keep in step with blender_manifest.toml
 TIMEOUT_S = 30
 COLLECTION_NAME = "3D Tiles"
 TILESETS_NAME = "Tilesets"                   # 3D Tiles / Tilesets: every tileset's collection
@@ -1881,6 +1881,7 @@ def pool_recycle(records, scene) -> list:
             POOL_STATS["deleted"] += 1
             continue
         me = parts[0]
+        _border_forget((o,))
         me.clear_geometry()
         for k in list(me.keys()):
             del me[k]
@@ -2352,6 +2353,68 @@ def build_tile_from_payload(payload: dict, key: str, scene: bpy.types.Scene,
 
 
 from ..tileset import native_mesh as _native_mesh  # noqa: E402  (SKIRT_SHARP_DEG, read when a tile is built)
+
+
+BORDER_PERIOD_S = 0.25      # border normals are written this often at most: tiles that arrive together, once each
+BORDER_LAPS = None          # a dict: seconds spent in each step of flush_border_normals (measurements)
+_border_last = [0.0]
+
+
+def flush_border_normals(force: bool = False) -> int:
+    """The tiles whose border met a neighbour since the last call get the normals of both sides there
+    (tileset.border_normals). Written as corner normals: the corners of the border vertices take the shared
+    normal, the others keep what Blender worked out."""
+    from ..tileset.border_normals import REGISTRY
+    if not REGISTRY.dirty:
+        return 0
+    now = time.monotonic()
+    if not force and now - _border_last[0] < BORDER_PERIOD_S:
+        return 0
+    _border_last[0] = now
+    import numpy as np
+    laps = BORDER_LAPS
+    t0 = time.perf_counter()
+
+    def lap(name):
+        nonlocal t0
+        if laps is not None:
+            t1 = time.perf_counter()
+            laps[name] = laps.get(name, 0.0) + t1 - t0
+            t0 = t1
+
+    n = 0
+    jobs = REGISTRY.flush()
+    lap("registry")
+    for name, corners, normals, n_corners in jobs:
+        o = tile_object(name)
+        me = o.data if o is not None and o.type == "MESH" else None
+        if me is None or len(me.loops) != n_corners or POOL_PROP in o:
+            continue
+        try:
+            attr = me.attributes.get("custom_normal")
+            if attr is not None and (attr.domain != "CORNER" or attr.data_type != "FLOAT_VECTOR"):
+                continue                             # another kind of custom normals: not ours to change
+            all_n = np.empty(n_corners * 3, dtype=np.float32)
+            lap("object")
+            if attr is None:
+                me.corner_normals.foreach_get("vector", all_n)
+                lap("Blender's normals")
+                attr = me.attributes.new("custom_normal", "FLOAT_VECTOR", "CORNER")
+                lap("new attribute")
+            else:
+                attr.data.foreach_get("vector", all_n)
+                lap("read")
+            all_n.reshape(-1, 3)[corners] = normals
+            lap("numpy")
+            attr.data.foreach_set("vector", all_n)
+            me.update()
+            lap("write")
+            n += 1
+        except Exception as e:                       # noqa: BLE001
+            print(f"[3DTiles] border normals: {e}")
+    if laps is not None:
+        laps["tiles"] = laps.get("tiles", 0) + n
+    return n
 
 
 def apply_payload_offset(matrix_rows, payload):
@@ -3582,6 +3645,16 @@ def _save_pre(_dummy=None):
         print(f"[3DTiles] render visibility: {e}")
 
 
+def _border_forget(objects) -> None:
+    """Tiles that go leave the registry of border normals (their neighbours keep the normals they have)."""
+    from ..tileset.border_normals import REGISTRY
+    if REGISTRY.tiles:
+        for o in objects:
+            key = o.get("tile_url")
+            if key is not None:
+                REGISTRY.remove(key)
+
+
 def remove_tiles(records, extra_objects=()) -> int:
     """Delete tile objects (and their descendants) plus the data they created,
     in one ``bpy.data.batch_remove``.  Removing IDs one by one is quadratic:
@@ -3591,6 +3664,7 @@ def remove_tiles(records, extra_objects=()) -> int:
     data names) pairs."""
     objs = bpy.data.objects
     roots = [o for o in (tile_object(h) for h, _d in records if h) if o is not None]
+    _border_forget(roots)
     roots += [o for o in extra_objects if o is not None]
     if not roots and not any(d for _h, d in records):
         return 0

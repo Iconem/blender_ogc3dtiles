@@ -98,6 +98,16 @@ the cache.
 
 ![The same dome with Sharp Angle at 20, 50 and 180 degrees. At 20 the dome and the turret show flat facets. At 50 the dome is smooth and the walls keep their corners. At 180 the corners of the walls and the turret are rounded off](/img/normals_sharp_angle.jpg)
 
+**Join across Tile Borders**, on by default, gives neighbouring tiles the same normals along their common border
+(since 0.6.18). Each tile's normals come from its own triangles, so a border vertex was shaded from the half of the
+surface its tile holds, and a thin line showed between two tiles under a raking light. Both sides now take the normal
+of the whole surface there. It works where neighbouring tiles of the same level of detail meet at the same vertices,
+as rusty-tiles writes them; where two levels of detail meet, and on tilesets whose tiles overlap or end in skirts
+(Google Photorealistic 3D Tiles), nothing is changed. A real corner of the surface on a border stays sharp. A third
+line under the fields counts the border vertices joined.
+
+![A lit surface made of many tiles, three times. With each tile's own normals: thin lines along the tile borders. With Join across Tile Borders: no lines. The difference between the two: a grid of thin lines, the tile borders](/img/normals_borders.jpg)
+
 Two lines under these fields say what loading did since Start: how many mesh tiles came with normals, the share of
 vertices joined and how many faces were turned. *0 with normals* and few vertices joined on a tileset that still shows
 darker triangles may mean its vertices are close but not at the same place, which joining does not catch: please

@@ -1118,6 +1118,8 @@ class OGC3D_OT_StartStream(Operator):
             return {"CANCELLED"}
         from ..tileset import native_mesh as _nm_report
         _nm_report.reset_normals_report()           # the line under Normals counts from this Start
+        from ..tileset.border_normals import REGISTRY as _borders
+        _borders.clear()
         items = _enabled_items(props)
         if not items:
             self.report({"ERROR"}, "No tileset URL")
@@ -1224,6 +1226,7 @@ def _start_stream(scene, props, st, choice, cache) -> None:
     from ..tileset import native_mesh as _nm
     _nm.NORMALS = getattr(props, "tile_normals", "TILE")         # a file opened with another choice
     _nm.SKIRT_SHARP_DEG = float(getattr(props, "tile_sharp_angle", 50.0))
+    _nm.BORDER_NORMALS = bool(getattr(props, "tile_border_normals", True))
     _nb.COARSE_GRID = bool(addon_pref("coarse_grid", True))      # does not call its update
     backend = make_backend(choice, max_sse=st["max_sse"] * _state.get("cap_factor", 1.0),
                            max_tiles=props.max_loaded_tiles,
@@ -2099,6 +2102,7 @@ def stream_tick(context) -> bool:
         _state["last_change_t"] = now
     # Disable in Renders, kept back while tiles stream (io, "tile visibility"): written when this step rebuilds
     # Blender's relations anyway, or once nothing has changed for RENDER_SETTLE_S
+    _io.flush_border_normals()
     if _io.REBUILD_DUE[0]:
         _io.pool_park()                              # waiting pool objects beyond the ready ones: out of the depsgraph
     if _io.render_visibility_pending() and (
@@ -2578,6 +2582,9 @@ def _build_native_tile(scene, props, st, rt) -> bool:
         live[rt.key] = live.get(rt.key, 0) + 1
         st.setdefault("rts", {})[rt.key] = rt        # what it was built from: to build it again after an undo
         rec = st["tiles"][rt.key] = _Rec(r[0], r[1])
+        if rt.mesh_payload is not None and rt.mesh_payload.get("border"):
+            from ..tileset.border_normals import REGISTRY
+            REGISTRY.built(rt.key, r[0])
         if ecef is not None:
             rec.ecef = ecef
             box = getattr(st["backend"], "tile_boxes", {}).get(rt.key)

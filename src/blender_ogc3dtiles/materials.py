@@ -1735,7 +1735,14 @@ def normals_report_lines() -> list:
     second = f"{joined:.0f} % of vertices joined, {turned:,} faces turned"
     if turned:
         second += f" ({share:.2f} %)" if share < 10 else f" ({share:.0f} %)"
-    return [first, second]
+    lines = [first, second]
+    try:
+        from .tileset.border_normals import REGISTRY
+        if REGISTRY.stats["matched"]:
+            lines.append(f"{REGISTRY.stats['matched']:,} border vertices share a neighbour's normal")
+    except Exception:                               # noqa: BLE001
+        pass
+    return lines
 
 
 def draw_panel(layout, props):
@@ -1756,6 +1763,7 @@ def draw_panel(layout, props):
     box.prop(props, "tile_normals")
     if props.tile_normals != "FLAT":
         box.prop(props, "tile_sharp_angle")
+        box.prop(props, "tile_border_normals")
     for line in normals_report_lines():
         box.label(text=line, icon="INFO")
     from .io import addon_pref

@@ -1766,6 +1766,7 @@ def draw_panel(layout, props):
         box.prop(props, "tile_border_normals")
     for line in normals_report_lines():
         box.label(text=line, icon="INFO")
+    layout.prop(props, "tile_cut_overlaps")
     from .io import addon_pref
     ng = bpy.data.node_groups.get(GROUP_NAME)
     if ng is not None and relit and addon_pref("beta_material_controls", False):

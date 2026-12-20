@@ -37,7 +37,7 @@ from ..node_writes import differs, put
 from ..tileset.origin import origin_lla
 from ..tileset.traversal import Tile, TileState, mat_mul, mat_translation
 
-USER_AGENT = "blender-ogc3dtiles/0.6.19"     # keep in step with blender_manifest.toml
+USER_AGENT = "blender-ogc3dtiles/0.6.20"     # keep in step with blender_manifest.toml
 TIMEOUT_S = 30
 COLLECTION_NAME = "3D Tiles"
 TILESETS_NAME = "Tilesets"                   # 3D Tiles / Tilesets: every tileset's collection
@@ -2388,6 +2388,10 @@ def flush_border_normals(force: bool = False) -> int:
     for name, corners, normals, n_corners in jobs:
         o = tile_object(name)
         me = o.data if o is not None and o.type == "MESH" else None
+        if me is not None and CUT_PROP in o:         # a tile cut at its neighbours: its whole mesh takes them,
+            me = bpy.data.meshes.get(o[CUT_PROP]) or me     # and it is cut again from it
+            _cut_sig.pop(o.name, None)
+            _cut_replan[0] = True
         if me is None or len(me.loops) != n_corners or POOL_PROP in o:
             continue
         try:
@@ -2415,6 +2419,217 @@ def flush_border_normals(force: bool = False) -> int:
     if laps is not None:
         laps["tiles"] = laps.get("tiles", 0) + n
     return n
+
+
+# ── tiles that overlap their neighbours, cut at the plane between them (tileset.tile_cut) ─────────────────────
+TILE_CUT = False            # the scene's Cut Overlapping Tiles
+CUT_PROP = "ogc3d_cut"      # on a tile object that is cut: the name of the mesh that keeps its whole geometry
+CUT_MESH = "OGC3D uncut "   # ... which is named this and the object's name
+CUT_LAPS = None             # a list: seconds each cut took (measurements)
+CUT_PARTS = None            # a dict: seconds in each part of the cuts
+_cut_sig = {}               # object name -> the cuts its mesh has
+_cut_todo = {}              # object name -> (tile key, cuts): to cut, or to make whole again
+_cut_replan = [True]
+_cut_seen = [None]
+
+
+def tile_cut_plan(shown: dict, force: bool = False) -> int:
+    """``shown``: {tile key: object name} of the mesh tiles on screen. Works out their cuts again when the
+    tiles shown or the boxes known have changed, and lists the tiles whose mesh has other cuts than it should."""
+    from ..tileset.tile_cut import REGISTRY
+    seen = (REGISTRY.version, len(shown), hash(frozenset(shown)))
+    if not force and not _cut_replan[0] and seen == _cut_seen[0]:
+        return len(_cut_todo)
+    _cut_seen[0] = seen
+    _cut_replan[0] = False
+    _cut_todo.clear()
+    for key, cuts in REGISTRY.plan(shown).items():
+        name = shown[key]
+        if _cut_sig.get(name, ()) != cuts:
+            _cut_todo[name] = (key, cuts)
+    return len(_cut_todo)
+
+
+def tile_cut_step(budget_ms: float = 8.0) -> int:
+    """Cut the listed tiles, for ``budget_ms`` at most (one at least). A cut takes 15 to 30 ms: Blender's
+    bisect goes through the whole mesh for each plane, 3 ms each on a tile of 16,000 triangles."""
+    if not _cut_todo:
+        return 0
+    t0 = time.perf_counter()
+    n = 0
+    while _cut_todo:
+        name, (key, cuts) = next(iter(_cut_todo.items()))
+        del _cut_todo[name]
+        t1 = time.perf_counter()
+        try:
+            if _cut_tile(name, key, cuts):
+                n += 1
+                if CUT_LAPS is not None:
+                    CUT_LAPS.append(time.perf_counter() - t1)
+        except Exception as e:                       # noqa: BLE001
+            print(f"[3DTiles] tile cut: {e}")
+            _cut_sig[name] = cuts                    # not tried again at every step
+        if (time.perf_counter() - t0) * 1000.0 >= budget_ms:
+            break
+    return n
+
+
+def _cut_whole(o) -> bool:
+    """The tile's mesh as it was built, from the copy kept; the copy goes."""
+    whole = bpy.data.meshes.get(o.get(CUT_PROP, ""))
+    if CUT_PROP in o:
+        del o[CUT_PROP]
+    if whole is None:
+        return False
+    import bmesh
+    bm = bmesh.new()
+    bm.from_mesh(whole)
+    bm.to_mesh(o.data)
+    bm.free()
+    o.data.update()
+    bpy.data.meshes.remove(whole)
+    return True
+
+
+def _cut_tile(name: str, key, cuts) -> bool:
+    import bmesh
+    import numpy as np
+    from mathutils import Vector
+    from ..tileset.tile_cut import REGISTRY
+    o = tile_object(name)
+    box = REGISTRY.tiles.get(key)
+    if o is None or o.type != "MESH" or POOL_PROP in o or box is None or box.name != name:
+        _cut_sig.pop(name, None)
+        return False
+    if not cuts:
+        _cut_sig[name] = cuts
+        return _cut_whole(o)
+    whole = bpy.data.meshes.get(o.get(CUT_PROP, ""))
+    src = whole if whole is not None else o.data
+    n_v, n_f = len(src.vertices), len(src.polygons)
+    if not n_f:
+        _cut_sig[name] = cuts
+        return False
+    co = np.empty(n_v * 3, dtype=np.float32)
+    src.vertices.foreach_get("co", co)
+    S = co.reshape(-1, 3).astype(np.float64) @ box.A.T + box.t      # the vertices in the frame of the boxes' axes
+    if whole is None:
+        if not REGISTRY.fits(key, S.min(axis=0), S.max(axis=0)):
+            REGISTRY.loose(key)                      # a box larger than its tile says nothing of where it ends
+            _cut_replan[0] = True
+            return False
+        whole = src.copy()
+        whole.name = CUT_MESH + name
+        whole.use_fake_user = True                   # no object uses it
+        o[CUT_PROP] = whole.name
+    cen = np.empty(n_f * 3, dtype=np.float32)
+    whole.polygons.foreach_get("center", cen)
+    C = cen.reshape(-1, 3).astype(np.float64) @ box.A.T + box.t
+    loop_v = np.empty(len(whole.loops), dtype=np.int32)
+    whole.loops.foreach_get("vertex_index", loop_v)
+    start = np.empty(n_f, dtype=np.int32)
+    whole.polygons.foreach_get("loop_start", start)
+    parts_t = CUT_PARTS
+    t_ = time.perf_counter()
+
+    def lap(what):
+        nonlocal t_
+        if parts_t is not None:
+            now = time.perf_counter()
+            parts_t[what] = parts_t.get(what, 0.0) + now - t_
+            t_ = now
+
+    bm = bmesh.new()
+    bm.from_mesh(whole)
+    bm.faces.ensure_lookup_table()
+    faces = bm.faces[:]
+    lap("from_mesh")
+    BMFace = bmesh.types.BMFace
+    Ainv = np.linalg.inv(box.A)
+    made = []                                        # (faces, their centres in the frame) the cuts before left
+    dead = set()                                     # faces beyond a plane: they go at the end
+    top = [np.maximum.reduceat(S[loop_v, a], start) for a in (0, 1, 2)]       # each face's reach along each axis
+    low = [np.minimum.reduceat(S[loop_v, a], start) for a in (0, 1, 2)]
+    planes = {}                                      # two neighbours on one plane: one bisect
+    for c in cuts:
+        planes.setdefault((c[0], c[2]), []).append(c)
+
+    def within(P, lo, hi, u, w):
+        return (P[:, u] > lo[u]) & (P[:, u] < hi[u]) & (P[:, w] > lo[w]) & (P[:, w] < hi[w])
+
+    for (ax, v), group in planes.items():
+        u, w = [k for k in (0, 1, 2) if k != ax]
+        pick = np.zeros(n_f, dtype=bool)
+        for _ax, side, _v, lo, hi in group:
+            pick |= within(C, lo, hi, u, w) & ((top[ax] > v) if side > 0 else (low[ax] < v))
+        geom = {faces[i] for i in np.flatnonzero(pick).tolist() if faces[i].is_valid}
+        for fs, cs in made:                          # a corner: the parts another cut left there
+            near = np.zeros(len(fs), dtype=bool)
+            for _ax, _side, _v, lo, hi in group:
+                near |= within(cs, lo, hi, u, w)
+            geom.update(f for f in (fs[i] for i in np.flatnonzero(near).tolist()) if f.is_valid)
+        geom -= dead
+        if not geom:
+            continue
+        geom = list(geom)
+        lap("choose faces")
+        p = S[0].copy()
+        p[ax] = v                                    # a point of the plane, and the plane's normal, in the mesh's space
+        ret = bmesh.ops.bisect_plane(
+            bm, geom=geom + list({e for f in geom for e in f.edges}) + list({x for f in geom for x in f.verts}),
+            dist=1e-6, plane_co=Vector((Ainv @ (p - box.t)).tolist()),
+            plane_no=Vector(box.A[ax].tolist()).normalized(), clear_outer=False, clear_inner=False)
+        lap("bisect")
+        parts = {f for f in ret["geom"] if isinstance(f, BMFace)}
+        parts.update(f for f in geom if f.is_valid)
+        parts = list(parts)
+        cs = np.array([f.calc_center_median()[:] for f in parts], dtype=np.float64).reshape(-1, 3) @ box.A.T \
+            + box.t                                  # in numpy: the frame is Earth's, too far for single floats
+        out = np.zeros(len(parts), dtype=bool)
+        for _ax, side, _v, lo, hi in group:
+            out |= ((cs[:, ax] - v) * side > 0) & within(cs, lo, hi, u, w)
+        dead.update(parts[i] for i in np.flatnonzero(out).tolist())
+        keep = np.flatnonzero(~out)
+        if len(keep):
+            made.append(([parts[i] for i in keep.tolist()], cs[keep]))
+        lap("sort parts")
+    if dead:                                         # once: each call of a bmesh operator goes through the whole mesh
+        bmesh.ops.delete(bm, geom=list(dead), context="FACES")
+    lap("delete")
+    bm.to_mesh(o.data)
+    bm.free()
+    o.data.update()
+    lap("to_mesh")
+    _cut_sig[name] = cuts
+    return True
+
+
+def tile_cut_off() -> int:
+    """Every cut tile whole again (the option turned off)."""
+    n = 0
+    for o in list(bpy.data.objects):
+        if CUT_PROP in o and o.type == "MESH":
+            n += bool(_cut_whole(o))
+    _cut_sig.clear()
+    _cut_todo.clear()
+    _cut_replan[0] = True
+    return n
+
+
+def _cut_forget(objects) -> None:
+    """Tiles that go: their box, and the copy of their whole mesh."""
+    from ..tileset.tile_cut import REGISTRY
+    for o in objects:
+        if REGISTRY.tiles:
+            key = o.get("tile_url")
+            if key is not None:
+                REGISTRY.remove(key)
+        _cut_sig.pop(o.name, None)
+        _cut_todo.pop(o.name, None)
+        if CUT_PROP in o:
+            whole = bpy.data.meshes.get(o[CUT_PROP])
+            if whole is not None:
+                bpy.data.meshes.remove(whole)
 
 
 def apply_payload_offset(matrix_rows, payload):
@@ -3653,6 +3868,8 @@ def _border_forget(objects) -> None:
             key = o.get("tile_url")
             if key is not None:
                 REGISTRY.remove(key)
+    if TILE_CUT or _cut_sig:
+        _cut_forget(objects)
 
 
 def remove_tiles(records, extra_objects=()) -> int:

@@ -10,6 +10,18 @@ main branch and not in a release zip yet.
 
 Nothing yet.
 
+## 0.6.20 (2026-12-20)
+
+- **Cut Overlapping Tiles** (Material panel, under Normals; off by default): for tilesets whose tiles overlap their
+  neighbours by a band of triangles, as RealityCapture writes them. Each tile is cut at the plane in the middle of
+  its overlap with each neighbour on screen, so no surface is drawn twice. The bands showed as lighter stripes in
+  X-ray with *Mesh edges* near 0 (6 % of the pixels of three views of a scan); with the option they are gone.
+  Tiles are cut once the stream has settled, and again when a neighbour changes level of detail; a render waits
+  for them. Turning it off gives every tile its whole mesh back. See
+  [Meshes](/features/meshes#cut-overlapping-tiles).
+- Docs: [how RealityCapture lays out its tiles](/dev/gltf-to-blender#how-realitycapture-lays-out-its-tiles-a-k-d-tree-whose-tiles-overlap),
+  a k-d tree whose tiles overlap, and three ways of placing the cut compared.
+
 ## 0.6.19 (2026-12-19)
 
 - **Join across Tile Borders** now also joins tiles that overlap, as RealityCapture writes them: each tile runs a

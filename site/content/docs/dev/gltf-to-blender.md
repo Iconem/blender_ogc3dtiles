@@ -212,6 +212,14 @@ What follows for a program that reads or rewrites such a tileset:
 - Keeping a few millimetres of overlap on each side trades the dark lines for thin light ones: with 3 mm, 0.8 to
   1.5 % of the pixels are lighter than with a clean cut (4.6 to 6.6 % as loaded). With the first way above it is
   not needed.
+- The add-on does the first (*Cut Overlapping Tiles*, 0.6.20; `tileset/tile_cut.py` for the plan, `io` for the
+  cut). The boxes come from the tileset, grouped by their axes; a tile whose box does not fit its vertices is
+  left out. The plan is worked out again when the tiles shown change, and a tile is cut only when its list of
+  cuts differs from the one its mesh has. The cut starts from a copy of the whole mesh each time, with one
+  bisect per plane limited to the faces near it and one delete at the end: 21 ms a tile in the median (13 to
+  36 ms), of which 10 ms in the bisects, since each call of a bmesh operator goes through the whole mesh (3 ms
+  on 16,000 triangles, whatever it is given). The faces are sorted in double precision: the boxes' frame is
+  Earth's, and in single precision the test was half a metre off and tore holes.
 - A tool that writes tiles is a better place for this than a viewer: it has every level at hand, and it can cut
   before it simplifies each tile and keep the vertices of the cut, so that both sides share them.
 

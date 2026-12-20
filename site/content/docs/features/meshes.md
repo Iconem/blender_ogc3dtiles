@@ -120,6 +120,30 @@ vertices joined and how many faces were turned. *0 with normals* and few vertice
 darker triangles may mean its vertices are close but not at the same place, which joining does not catch: please
 [report it](https://github.com/Iconem/blender_ogc3dtiles/issues) with the tileset.
 
+### Cut Overlapping Tiles
+
+Some tilesets, RealityCapture's among them, let each tile run two or three triangles into its neighbours. An
+opaque render does not show it. Wherever surfaces add up it does: in [X-ray](/features/point-clouds#x-ray-on-meshes)
+with *Mesh edges* near 0, the bands are drawn twice and show as lighter stripes along every tile border.
+
+**Cut Overlapping Tiles**, under the Normals fields and off by default, removes the bands (since 0.6.20):
+
+- For each pair of tiles shown side by side, one plane is placed in the middle of the overlap of their two
+  bounding boxes, and each tile loses what it has beyond that plane, where the other tile is. It works between
+  two levels of detail as well.
+- Tiles are cut once the stream has settled (nothing loading, nothing changed for 0.4 s), a few per step. When a
+  neighbour is replaced by its children or its parent the plane moves, and the tile is cut again. A render waits
+  for all the cuts.
+- Each cut tile keeps a copy of its whole mesh (named `OGC3D uncut ...`), so the option costs the memory of the
+  meshes that are cut a second time. Turning it off puts every tile back as it was loaded.
+- It applies to tilesets whose bounding boxes all have the same axes and fit their tiles (within 5 mm or 2 % of
+  the box). Other tilesets are left as they are.
+
+On a RealityCapture scan (three views at 2 m and 6 m, 18 to 44 tiles of 8,000 triangles): the stripes covered 6.3
+to 6.6 % of the pixels and are gone, with 0 to 9 black pixels of 1.6 million left along the cuts. A cut takes
+21 ms a tile in the median (13 to 36 ms from the 10th to the 90th percentile, 31 tiles), on Blender's main
+thread, which is why it waits for the stream to settle.
+
 To check a tileset yourself: *Solid* view, then *Face Orientation* in the viewport's Overlays. Red is a back face.
 
 Normals only show where light does: in *Solid* view, with *Lit* or *Clay* tiles, or with the shared shader nodes. With

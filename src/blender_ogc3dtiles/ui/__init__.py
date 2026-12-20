@@ -1120,6 +1120,13 @@ class OGC3D_OT_StartStream(Operator):
         _nm_report.reset_normals_report()           # the line under Normals counts from this Start
         from ..tileset.border_normals import REGISTRY as _borders
         _borders.clear()
+        from ..tileset.tile_cut import REGISTRY as _cuts
+        _cuts.clear()
+        from .. import io as _io_cut
+        _io_cut.TILE_CUT = bool(getattr(props, "tile_cut_overlaps", False))
+        _io_cut._cut_sig.clear()
+        _io_cut._cut_todo.clear()
+        _io_cut._cut_replan[0] = True
         items = _enabled_items(props)
         if not items:
             self.report({"ERROR"}, "No tileset URL")
@@ -2103,6 +2110,8 @@ def stream_tick(context) -> bool:
     # Disable in Renders, kept back while tiles stream (io, "tile visibility"): written when this step rebuilds
     # Blender's relations anyway, or once nothing has changed for RENDER_SETTLE_S
     _io.flush_border_normals()
+    if _io.TILE_CUT:
+        _tick_cut(changed)
     if _io.REBUILD_DUE[0]:
         _io.pool_park()                              # waiting pool objects beyond the ready ones: out of the depsgraph
     if _io.render_visibility_pending() and (
@@ -2280,6 +2289,58 @@ def _build_budget_ms(props, navigating: bool) -> float:
 def _view_for(st):
     cam = _state["camera_adapter"]
     return cam.get_view_state(tile_object(st["root_obj"] or ""), frame=st.get("frame"))
+
+
+def _cut_register(st, key, name, payload) -> None:
+    """Cut Overlapping Tiles: a built mesh tile's box, for the plan of the cuts."""
+    if payload is None or payload.get("points") or payload.get("voxel_grid") or payload.get("tile_ecef") is None:
+        return
+    vol = getattr(st["backend"], "tile_volumes", {}).get(key)
+    if vol is None or vol[0] != "box":
+        return
+    from ..tileset.tile_cut import REGISTRY
+    REGISTRY.add(key, name, vol[1], vol[2], payload["tile_ecef"])
+
+
+def _cut_register_all() -> None:
+    """The option turned on while tiles are loaded."""
+    for st in _state["streams"].values():
+        rts = st.get("rts", {})
+        for key, rec in st["tiles"].items():
+            rt = rts.get(key)
+            if rt is not None:
+                _cut_register(st, key, rec.holder, rt.mesh_payload)
+
+
+CUT_BUDGET_MS = 8.0         # of a step, for cutting tiles at their neighbours (one tile at least)
+CUT_SETTLE_S = 0.4          # ... once nothing has loaded or changed for this long: a neighbour that is about to be
+#                             replaced is not worth a cut. A render waits for all of them
+
+
+def _tick_cut(changed: bool) -> None:
+    from .. import io as _io
+    from ..tileset.tile_cut import REGISTRY
+    if not REGISTRY.tiles:
+        return
+    try:
+        if changed or _io._cut_replan[0] or _io._cut_seen[0] is None or _io._cut_seen[0][0] != REGISTRY.version:
+            shown = {}
+            for st in _state["streams"].values():
+                tiles = st["tiles"]
+                for k in st["render_keys"]:
+                    rec = tiles.get(k)
+                    if rec is not None and rec.visible and k in REGISTRY.tiles:
+                        shown[k] = rec.holder
+            _io.tile_cut_plan(shown)
+        if not _io._cut_todo:
+            return
+        if _io.RENDER_NOW[0]:
+            _io.tile_cut_step(1e9)
+        elif not changed and not (_state.get("status_counts") or (0, 0, 0))[2] \
+                and time.monotonic() - _state.get("last_change_t", 0.0) >= CUT_SETTLE_S:
+            _io.tile_cut_step(CUT_BUDGET_MS)
+    except Exception as e:                           # noqa: BLE001
+        print(f"[3DTiles] tile cut: {e}")
 
 
 def _apply_visibility(st, render_keys, keep_ids, now) -> bool:
@@ -2585,6 +2646,8 @@ def _build_native_tile(scene, props, st, rt) -> bool:
         if rt.mesh_payload is not None and rt.mesh_payload.get("border"):
             from ..tileset.border_normals import REGISTRY
             REGISTRY.built(rt.key, r[0])
+        if _io.TILE_CUT:
+            _cut_register(st, rt.key, r[0], rt.mesh_payload)
         if ecef is not None:
             rec.ecef = ecef
             box = getattr(st["backend"], "tile_boxes", {}).get(rt.key)

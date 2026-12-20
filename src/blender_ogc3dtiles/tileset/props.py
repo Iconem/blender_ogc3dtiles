@@ -231,6 +231,22 @@ def _on_tile_normals(self, context):
 _sharp_angle_job = [None]
 
 
+def _on_tile_cut_overlaps(self, context):
+    try:
+        from .. import io as _io
+        from ..ui import _cut_register_all
+        _io.TILE_CUT = bool(self.tile_cut_overlaps)
+        if _io.TILE_CUT:
+            _cut_register_all()
+            _io._cut_replan[0] = True
+        else:
+            from .tile_cut import REGISTRY
+            _io.tile_cut_off()
+            REGISTRY.clear()
+    except Exception as e:                           # noqa: BLE001
+        print(f"[3DTiles] tile cut: {e}")
+
+
 def _on_tile_border_normals(self, context):
     try:
         from . import native_mesh
@@ -1560,6 +1576,15 @@ class TilesSceneProps(PropertyGroup):
                     "their common border: no line between two tiles under a raking light. For tilesets whose tiles "
                     "meet at the same vertices; others are left as they are. A change loads the tiles again",
         default=True, update=_on_tile_border_normals,
+    )
+    tile_cut_overlaps: BoolProperty(
+        name="Cut Overlapping Tiles",
+        description="For tilesets whose tiles overlap their neighbours by a band of triangles (RealityCapture): "
+                    "each tile is cut at the plane in the middle of the overlap with each neighbour on screen, so "
+                    "that no surface is drawn twice. The bands show as lighter stripes in X-ray with Mesh edges "
+                    "near 0. Tiles are cut again when a neighbour changes level of detail. Other tilesets are "
+                    "left as they are. Live",
+        default=False, update=_on_tile_cut_overlaps,
     )
     backface_mode: EnumProperty(
         name="Faces",

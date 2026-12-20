@@ -76,13 +76,12 @@ What is left of each:
   a vertex, as RealityCapture writes them: 84 % of the leaves' border vertices of a scan take the neighbour's normal.
   Still open: borders where two levels of detail meet, and a look by eye over a whole scan under a raking light.
 - [ ] Cut overlapping tiles at the plane between them. RealityCapture tiles overlap their neighbours by a band two
-  or three triangles wide. In X-ray with *Mesh edges* at 0 the band is drawn twice and shows as a lighter stripe
-  (5 to 17 % of the pixels in four close views of a scan); with *Mesh edges* at 3, the default, it does not show.
-  Trial outside the add-on, 2026-12-20: every box of that tileset has the same axes, so each pair of sibling boxes
-  that overlap gives one plane, in the middle of the overlap, and a tile is cut by its own planes and those of
-  its ancestors. The stripes go; cutting takes 13 to 23 ms a tile (median, by view) with Blender's bisect.
-  Open: one joint of the 6 m view opened into a thin crack, where a tile's ragged rim stops short of the plane;
-  whether cesium-native gives the sibling boxes at load; tilesets whose boxes do not share their axes.
+  or three triangles wide, which shows in X-ray with *Mesh edges* at 0 as lighter stripes and not at all with the
+  default 3. Trial outside the add-on, 2026-12-20: the tileset is a k-d tree, and cutting each tile by the planes
+  of its splits, taken from the leaves, removes the stripes
+  ([what was found](/dev/gltf-to-blender#how-realitycapture-lays-out-its-tiles-a-k-d-tree-whose-tiles-overlap)).
+  Not planned in the add-on: it sees a coarse tile before the leaves that give the plane, and the cut belongs in
+  the program that writes the tiles.
 
 ## Globe Navigation (beta)
 

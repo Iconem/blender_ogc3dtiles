@@ -166,6 +166,44 @@ tileset (69 tiles in view, 5,500 triangles each, before the overlap case was add
 0.33 ms for `add` per tile alone on a thread, and 0.8 ms a tile on the main thread, half of it Blender working out
 the corner normals it would need to draw the tile anyway.
 
+### How RealityCapture lays out its tiles: a k-d tree whose tiles overlap
+
+Read from the `tileset.json` files of one scan written by RealityCapture 1.3.1 (the program now called RealityScan):
+1,158 nodes, 977 of them with a `b3dm` mesh, 737 leaves, six levels, refined by replacement. One tileset is one
+sample: other exports may differ.
+
+- **One set of axes.** Every `boundingVolume` is a `box`, and all of them have the root box's three axes, exactly.
+- **Tight boxes.** A box fits the vertices of its tile to 0.01 mm. The boxes of neighbouring tiles overlap because
+  the meshes do.
+- **Splits by planes, not on a grid.** A node has 2 to 7 children and the places of the splits are on no regular
+  grid: a k-d tree, not an octree. Each level of detail of a region is also its own external `tileset.json`.
+- **A band of overlap.** Two sibling boxes that touch overlap by 3.6 cm in the median along the axis where they
+  overlap least (1.8 to 11.9 cm from the 10th to the 90th percentile). The band grows with the triangles: about
+  3 cm between leaves (edges of 2.5 cm), 7 to 23 cm two to four levels up, 1.1 m between the three children of
+  the root. Each tile is simplified with a margin of two or three of its own triangles beyond the split.
+- **The same plane at every level.** Across one split, the middles of the bands of all the pairs of leaves that
+  face each other agree to 1.7 mm in the median (16 mm at the 90th percentile, 230 splits). That common plane is
+  inside the band of the coarser tiles in every case. The middle of a coarse pair's own band is not the plane:
+  it is off by 0.5 cm (median) one level above the leaves and by 40 cm at the root's children, so it falls outside
+  the leaves' band in 29 % to 99 % of the pairs, depending on the level.
+- **Exceptions.** 11 pairs of siblings out of 1,168 overlap by more than 30 % of the smaller box: nine are pairs
+  of leaves, where one is a sliver a few centimetres thick or lies largely inside the other, two are at the third
+  level. These are not two halves of a split.
+
+What follows for a program that reads or rewrites such a tileset:
+
+- The overlap hides the cracks that two meshes simplified apart would otherwise leave. It costs nothing in an
+  opaque render. It shows wherever surfaces add up: in [X-ray](/features/point-clouds#x-ray-on-meshes) with *Mesh edges* at 0 the
+  bands are lighter stripes over 5 to 7 % of the pixels of four views at 2 m and 6 m.
+- The tiles can be cut apart without knowing which neighbours are loaded: take the plane of each split from the
+  leaves (median of the band middles), and cut every tile by the planes of its own split and of its ancestors'.
+  A tile and its neighbour's parent are then cut at the same plane. In a trial outside the add-on (Blender's
+  bisect, 14 to 25 ms a tile in the median, by view) the stripes go, and the vertices made by the cut are 5 mm at
+  most from the neighbour's in 90 % of the cases (4 cm at worst, tiles with edges of 2.5 cm). With the middle of
+  each pair's own boxes as the plane instead, a joint between two tiles opened into a crack.
+- A tool that writes tiles is a better place for this cut than a viewer: it has every level at hand, where a
+  viewer sees a coarse tile before the leaves under it are loaded.
+
 ### What is joined, and what a file's vertex count says
 
 Two vertices are joined when they sit at exactly the same place and agree on what else a vertex carries here: its

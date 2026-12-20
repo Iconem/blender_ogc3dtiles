@@ -37,7 +37,7 @@ from ..node_writes import differs, put
 from ..tileset.origin import origin_lla
 from ..tileset.traversal import Tile, TileState, mat_mul, mat_translation
 
-USER_AGENT = "blender-ogc3dtiles/0.6.20"     # keep in step with blender_manifest.toml
+USER_AGENT = "blender-ogc3dtiles/0.6.21"     # keep in step with blender_manifest.toml
 TIMEOUT_S = 30
 COLLECTION_NAME = "3D Tiles"
 TILESETS_NAME = "Tilesets"                   # 3D Tiles / Tilesets: every tileset's collection
@@ -2451,8 +2451,7 @@ def tile_cut_plan(shown: dict, force: bool = False) -> int:
 
 
 def tile_cut_step(budget_ms: float = 8.0) -> int:
-    """Cut the listed tiles, for ``budget_ms`` at most (one at least). A cut takes 15 to 30 ms: Blender's
-    bisect goes through the whole mesh for each plane, 3 ms each on a tile of 16,000 triangles."""
+    """Cut the listed tiles, for ``budget_ms`` at most (one at least)."""
     if not _cut_todo:
         return 0
     t0 = time.perf_counter()
@@ -2491,11 +2490,22 @@ def _cut_whole(o) -> bool:
     return True
 
 
+# how each kind of attribute is read and written: (property, numbers a value, numpy type, it can be interpolated)
+_CUT_KINDS = {
+    "FLOAT": ("value", 1, "f4", True), "FLOAT_VECTOR": ("vector", 3, "f4", True), "FLOAT2": ("vector", 2, "f4", True),
+    "FLOAT_COLOR": ("color", 4, "f4", True), "BYTE_COLOR": ("color", 4, "f4", True),
+    "QUATERNION": ("value", 4, "f4", True), "INT": ("value", 1, "i", False), "BOOLEAN": ("value", 1, "?", False),
+    "INT8": ("value", 1, "i", False), "INT32_2D": ("value", 2, "i", False), "INT16_2D": ("value", 2, "i", False),
+}                                                    # "i": C int, the only whole numbers Blender takes at once (c_buf)
+_CUT_TOPOLOGY = (".corner_vert", ".corner_edge", ".edge_verts")
+
+
 def _cut_tile(name: str, key, cuts) -> bool:
-    import bmesh
+    """The tile's mesh cut by ``cuts``, from its whole geometry (kept in a second mesh once it is cut). The
+    triangles are cut on arrays (tileset.tile_cut.cut_triangles) and the mesh is written again: Blender's bisect
+    goes through the whole mesh for each plane, 3 ms each on a tile of 16,000 triangles."""
     import numpy as np
-    from mathutils import Vector
-    from ..tileset.tile_cut import REGISTRY
+    from ..tileset.tile_cut import REGISTRY, cut_triangles
     o = tile_object(name)
     box = REGISTRY.tiles.get(key)
     if o is None or o.type != "MESH" or POOL_PROP in o or box is None or box.name != name:
@@ -2505,30 +2515,12 @@ def _cut_tile(name: str, key, cuts) -> bool:
         _cut_sig[name] = cuts
         return _cut_whole(o)
     whole = bpy.data.meshes.get(o.get(CUT_PROP, ""))
-    src = whole if whole is not None else o.data
+    was_cut = whole is not None
+    src = whole if was_cut else o.data
     n_v, n_f = len(src.vertices), len(src.polygons)
-    if not n_f:
+    if not n_f or len(src.loops) != n_f * 3:         # triangles only
         _cut_sig[name] = cuts
         return False
-    co = np.empty(n_v * 3, dtype=np.float32)
-    src.vertices.foreach_get("co", co)
-    S = co.reshape(-1, 3).astype(np.float64) @ box.A.T + box.t      # the vertices in the frame of the boxes' axes
-    if whole is None:
-        if not REGISTRY.fits(key, S.min(axis=0), S.max(axis=0)):
-            REGISTRY.loose(key)                      # a box larger than its tile says nothing of where it ends
-            _cut_replan[0] = True
-            return False
-        whole = src.copy()
-        whole.name = CUT_MESH + name
-        whole.use_fake_user = True                   # no object uses it
-        o[CUT_PROP] = whole.name
-    cen = np.empty(n_f * 3, dtype=np.float32)
-    whole.polygons.foreach_get("center", cen)
-    C = cen.reshape(-1, 3).astype(np.float64) @ box.A.T + box.t
-    loop_v = np.empty(len(whole.loops), dtype=np.int32)
-    whole.loops.foreach_get("vertex_index", loop_v)
-    start = np.empty(n_f, dtype=np.int32)
-    whole.polygons.foreach_get("loop_start", start)
     parts_t = CUT_PARTS
     t_ = time.perf_counter()
 
@@ -2539,68 +2531,89 @@ def _cut_tile(name: str, key, cuts) -> bool:
             parts_t[what] = parts_t.get(what, 0.0) + now - t_
             t_ = now
 
-    bm = bmesh.new()
-    bm.from_mesh(whole)
-    bm.faces.ensure_lookup_table()
-    faces = bm.faces[:]
-    lap("from_mesh")
-    BMFace = bmesh.types.BMFace
-    Ainv = np.linalg.inv(box.A)
-    made = []                                        # (faces, their centres in the frame) the cuts before left
-    dead = set()                                     # faces beyond a plane: they go at the end
-    top = [np.maximum.reduceat(S[loop_v, a], start) for a in (0, 1, 2)]       # each face's reach along each axis
-    low = [np.minimum.reduceat(S[loop_v, a], start) for a in (0, 1, 2)]
-    planes = {}                                      # two neighbours on one plane: one bisect
-    for c in cuts:
-        planes.setdefault((c[0], c[2]), []).append(c)
-
-    def within(P, lo, hi, u, w):
-        return (P[:, u] > lo[u]) & (P[:, u] < hi[u]) & (P[:, w] > lo[w]) & (P[:, w] < hi[w])
-
-    for (ax, v), group in planes.items():
-        u, w = [k for k in (0, 1, 2) if k != ax]
-        pick = np.zeros(n_f, dtype=bool)
-        for _ax, side, _v, lo, hi in group:
-            pick |= within(C, lo, hi, u, w) & ((top[ax] > v) if side > 0 else (low[ax] < v))
-        geom = {faces[i] for i in np.flatnonzero(pick).tolist() if faces[i].is_valid}
-        for fs, cs in made:                          # a corner: the parts another cut left there
-            near = np.zeros(len(fs), dtype=bool)
-            for _ax, _side, _v, lo, hi in group:
-                near |= within(cs, lo, hi, u, w)
-            geom.update(f for f in (fs[i] for i in np.flatnonzero(near).tolist()) if f.is_valid)
-        geom -= dead
-        if not geom:
-            continue
-        geom = list(geom)
-        lap("choose faces")
-        p = S[0].copy()
-        p[ax] = v                                    # a point of the plane, and the plane's normal, in the mesh's space
-        ret = bmesh.ops.bisect_plane(
-            bm, geom=geom + list({e for f in geom for e in f.edges}) + list({x for f in geom for x in f.verts}),
-            dist=1e-6, plane_co=Vector((Ainv @ (p - box.t)).tolist()),
-            plane_no=Vector(box.A[ax].tolist()).normalized(), clear_outer=False, clear_inner=False)
-        lap("bisect")
-        parts = {f for f in ret["geom"] if isinstance(f, BMFace)}
-        parts.update(f for f in geom if f.is_valid)
-        parts = list(parts)
-        cs = np.array([f.calc_center_median()[:] for f in parts], dtype=np.float64).reshape(-1, 3) @ box.A.T \
-            + box.t                                  # in numpy: the frame is Earth's, too far for single floats
-        out = np.zeros(len(parts), dtype=bool)
-        for _ax, side, _v, lo, hi in group:
-            out |= ((cs[:, ax] - v) * side > 0) & within(cs, lo, hi, u, w)
-        dead.update(parts[i] for i in np.flatnonzero(out).tolist())
-        keep = np.flatnonzero(~out)
-        if len(keep):
-            made.append(([parts[i] for i in keep.tolist()], cs[keep]))
-        lap("sort parts")
-    if dead:                                         # once: each call of a bmesh operator goes through the whole mesh
-        bmesh.ops.delete(bm, geom=list(dead), context="FACES")
-    lap("delete")
-    bm.to_mesh(o.data)
-    bm.free()
-    o.data.update()
-    lap("to_mesh")
+    co = np.empty(n_v * 3, dtype=np.float32)
+    F = np.empty(n_f * 3, dtype=np.intc)
+    try:                                             # by the attributes: the arrays as they are (see _fill)
+        src.attributes["position"].data.foreach_get("vector", co)
+        src.attributes[".corner_vert"].data.foreach_get("value", F)
+    except Exception:                                # noqa: BLE001
+        src.vertices.foreach_get("co", co)
+        src.loops.foreach_get("vertex_index", F)
+    # the vertices in the frame of the boxes' axes. In float64: the frame is Earth's, too far for single floats
+    S = co.reshape(-1, 3).astype(np.float64) @ box.A.T + box.t
+    if not was_cut and not REGISTRY.fits(key, S.min(axis=0), S.max(axis=0)):
+        REGISTRY.loose(key)                          # a box larger than its tile says nothing of where it ends
+        _cut_replan[0] = True
+        return False
+    lap("read")
+    cut = cut_triangles(S, F.reshape(-1, 3), cuts)
+    lap("cut")
     _cut_sig[name] = cuts
+    if cut is None:                                  # no triangle of it reaches a plane
+        return _cut_whole(o) if was_cut else False
+    if not was_cut:
+        whole = src.copy()                           # shares its arrays with the tile's mesh until that is written
+        whole.name = CUT_MESH + name
+        whole.use_fake_user = True                   # no object uses it
+        o[CUT_PROP] = whole.name
+    values = []                                      # (name, kind, domain, property, array)
+    for a in whole.attributes:
+        kind = _CUT_KINDS.get(a.data_type)
+        if kind is None or a.name in _CUT_TOPOLOGY or a.domain not in ("POINT", "CORNER", "FACE"):
+            continue
+        prop, width, dtype, smooth = kind
+        buf = np.empty(len(a.data) * width, dtype=dtype)
+        a.data.foreach_get(prop, buf)
+        if width > 1:
+            buf = buf.reshape(-1, width)
+        if a.domain == "POINT":
+            buf = cut.point(buf, nearest=not smooth)
+        elif a.domain == "CORNER":
+            buf = cut.corner(buf, nearest=not smooth)
+        else:
+            buf = cut.face(buf)
+        values.append((a.name, a.data_type, a.domain, prop, buf))
+    if whole.attributes.get("custom_normal") is None:
+        # the cut mesh keeps the whole one's shading: its normals as Blender works them out, written. Worked out
+        # again on the cut mesh, they would turn along the cut, where the surface goes on in the neighbour
+        buf = np.empty(n_f * 9, dtype=np.float32)
+        whole.corner_normals.foreach_get("vector", buf)
+        values.append(("custom_normal", "FLOAT_VECTOR", "CORNER", "vector", cut.corner(buf.reshape(-1, 3))))
+    uv_active = whole.uv_layers.active.name if whole.uv_layers.active is not None else None
+    uv_render = next((layer.name for layer in whole.uv_layers if layer.active_render), None)
+    colour = (whole.attributes.active_color_name, whole.attributes.default_color_name)
+    lap("attributes")
+    me = o.data
+    k = len(cut.faces)
+    me.clear_geometry()
+    me.vertices.add(len(cut.keep_v) + len(cut.new_ids))
+    me.loops.add(k * 3)
+    me.polygons.add(k)
+    if k:
+        me.polygons.foreach_set("loop_start", np.arange(0, k * 3, 3, dtype=np.uintc))
+        flat = c_buf(cut.faces.ravel())
+        _fill(me, ".corner_vert", "value", flat, lambda: me.loops.foreach_set("vertex_index", flat))
+    for a_name, a_type, a_domain, prop, buf in values:
+        if a_name == "custom_normal" and len(buf):   # weighted between corners: unit again
+            buf = buf / np.maximum(np.sqrt((buf * buf).sum(axis=1, keepdims=True)), 1e-20)
+        try:
+            attr = me.attributes.get(a_name) or me.attributes.new(a_name, a_type, a_domain)
+            attr.data.foreach_set(prop, np.ascontiguousarray(buf, dtype=_CUT_KINDS[a_type][2]).ravel())
+        except Exception as e:                       # noqa: BLE001
+            print(f"[3DTiles] tile cut, attribute {a_name}: {e}")
+    try:
+        if uv_active and uv_active in me.uv_layers:
+            me.uv_layers.active = me.uv_layers[uv_active]
+        if uv_render and uv_render in me.uv_layers:
+            me.uv_layers[uv_render].active_render = True
+        if colour[0]:
+            me.attributes.active_color_name = colour[0]
+        if colour[1]:
+            me.attributes.default_color_name = colour[1]
+    except Exception:                                # noqa: BLE001
+        pass
+    me.update(calc_edges=True)
+    lap("write")
     return True
 
 

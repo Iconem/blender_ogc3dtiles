@@ -2313,8 +2313,9 @@ def _cut_register_all() -> None:
 
 
 CUT_BUDGET_MS = 8.0         # of a step, for cutting tiles at their neighbours (one tile at least)
-CUT_SETTLE_S = 0.4          # ... once nothing has loaded or changed for this long: a neighbour that is about to be
-#                             replaced is not worth a cut. A render waits for all of them
+CUT_SETTLE_S = 0.0          # ... as the tiles come. Above 0: only once nothing has loaded or changed for this long.
+#                             Measured on a walk of five stops (219 to 246 cuts of 5 ms): waiting 0.4 s saves no cut.
+#                             A render waits for all of them
 
 
 def _tick_cut(changed: bool) -> None:
@@ -2336,8 +2337,8 @@ def _tick_cut(changed: bool) -> None:
             return
         if _io.RENDER_NOW[0]:
             _io.tile_cut_step(1e9)
-        elif not changed and not (_state.get("status_counts") or (0, 0, 0))[2] \
-                and time.monotonic() - _state.get("last_change_t", 0.0) >= CUT_SETTLE_S:
+        elif CUT_SETTLE_S <= 0 or (not changed and not (_state.get("status_counts") or (0, 0, 0))[2]
+                                   and time.monotonic() - _state.get("last_change_t", 0.0) >= CUT_SETTLE_S):
             _io.tile_cut_step(CUT_BUDGET_MS)
     except Exception as e:                           # noqa: BLE001
         print(f"[3DTiles] tile cut: {e}")

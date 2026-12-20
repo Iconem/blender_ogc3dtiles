@@ -10,6 +10,17 @@ main branch and not in a release zip yet.
 
 Nothing yet.
 
+## 0.6.21 (2026-12-20)
+
+- **Cut Overlapping Tiles is four times faster**: 5.2 ms a tile in the median (3.6 to 7.7 ms) instead of 21 ms.
+  The cut no longer goes through Blender's bisect: only the triangles at a plane are looked at and split, on
+  arrays, with their UVs and normals.
+- Tiles are now cut as they come instead of once the stream has settled: no tile keeps an old cut while the view
+  moves. On a walk this makes no more cuts than waiting did.
+- The cut mesh keeps the normals of the whole one, so the shading does not change along a cut.
+- Checked on eleven views of a RealityCapture scan, from 0.35 to 12 m: stripes gone in all, 0 to 10 black pixels
+  of 1.6 million left a view. See [Meshes](/features/meshes#cut-overlapping-tiles).
+
 ## 0.6.20 (2026-12-20)
 
 - **Cut Overlapping Tiles** (Material panel, under Normals; off by default): for tilesets whose tiles overlap their

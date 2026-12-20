@@ -79,10 +79,9 @@ What is left of each:
   default). RealityCapture tiles overlap their neighbours by a band two or three triangles wide, which shows in
   X-ray with *Mesh edges* at 0 as lighter stripes. Each tile is cut at the middle of its overlap with each
   neighbour on screen ([what was found](/dev/gltf-to-blender#how-realitycapture-lays-out-its-tiles-a-k-d-tree-whose-tiles-overlap)).
-  Still open: a cut takes 21 ms a tile, most of it in Blender's bisect, which goes through the whole mesh for
-  each plane (splitting only the faces on the plane by hand would be several times faster); a tile whose
-  neighbours changed keeps its old cut until the stream settles; not tried in a window by hand, nor on another
-  tileset of this kind.
+  Since 0.6.21 the cut is done on arrays, only on the triangles at a plane (5 ms a tile instead of 21), as tiles
+  come. Still open: a dash of a few black pixels left here and there along a cut; not tried in a window by hand,
+  nor on another tileset of this kind.
 
 ## Globe Navigation (beta)
 

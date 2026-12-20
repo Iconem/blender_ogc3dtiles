@@ -131,18 +131,22 @@ with *Mesh edges* near 0, the bands are drawn twice and show as lighter stripes 
 - For each pair of tiles shown side by side, one plane is placed in the middle of the overlap of their two
   bounding boxes, and each tile loses what it has beyond that plane, where the other tile is. It works between
   two levels of detail as well.
-- Tiles are cut once the stream has settled (nothing loading, nothing changed for 0.4 s), a few per step. When a
+- Tiles are cut as they come, a few per step (since 0.6.21; 0.6.20 waited for the stream to settle). When a
   neighbour is replaced by its children or its parent the plane moves, and the tile is cut again. A render waits
   for all the cuts.
-- Each cut tile keeps a copy of its whole mesh (named `OGC3D uncut ...`), so the option costs the memory of the
-  meshes that are cut a second time. Turning it off puts every tile back as it was loaded.
+- The triangles a plane crosses are split along it, with their UVs and normals; the cut mesh keeps the normals of
+  the whole one, so the shading does not change along the cut.
+- Each cut tile keeps its whole mesh beside the cut one (named `OGC3D uncut ...`): 0.7 to 0.9 MB more a tile of
+  8,000 triangles, next to 9 MB for its image. Turning the option off puts every tile back as it was loaded.
 - It applies to tilesets whose bounding boxes all have the same axes and fit their tiles (within 5 mm or 2 % of
   the box). Other tilesets are left as they are.
 
-On a RealityCapture scan (three views at 2 m and 6 m, 18 to 44 tiles of 8,000 triangles): the stripes covered 6.3
-to 6.6 % of the pixels and are gone, with 0 to 9 black pixels of 1.6 million left along the cuts. A cut takes
-21 ms a tile in the median (13 to 36 ms from the 10th to the 90th percentile, 31 tiles), on Blender's main
-thread, which is why it waits for the stream to settle.
+On a RealityCapture scan (eleven views from 0.35 to 12 m around two places, 3 to 76 tiles of 8,000 triangles
+each): the stripes covered up to 7 % of the pixels and are gone in every view, with 0 to 10 black pixels of
+1.6 million left along the cuts (a dash of a few pixels here and there). Lit by a low sun, 0.03 to 0.05 % of the
+pixels differ between the option off and on. A cut takes 5.2 ms a tile in the median (3.6 to 7.7 ms from the
+10th to the 90th percentile, 259 tiles), on Blender's main thread; it took 21 ms in 0.6.20, which used Blender's
+bisect.
 
 To check a tileset yourself: *Solid* view, then *Face Orientation* in the viewport's Overlays. Red is a back face.
 

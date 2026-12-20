@@ -215,11 +215,28 @@ What follows for a program that reads or rewrites such a tileset:
 - The add-on does the first (*Cut Overlapping Tiles*, 0.6.20; `tileset/tile_cut.py` for the plan, `io` for the
   cut). The boxes come from the tileset, grouped by their axes; a tile whose box does not fit its vertices is
   left out. The plan is worked out again when the tiles shown change, and a tile is cut only when its list of
-  cuts differs from the one its mesh has. The cut starts from a copy of the whole mesh each time, with one
-  bisect per plane limited to the faces near it and one delete at the end: 21 ms a tile in the median (13 to
-  36 ms), of which 10 ms in the bisects, since each call of a bmesh operator goes through the whole mesh (3 ms
-  on 16,000 triangles, whatever it is given). The faces are sorted in double precision: the boxes' frame is
-  Earth's, and in single precision the test was half a metre off and tore holes.
+  cuts differs from the one its mesh has. The cut starts from the whole mesh each time, kept in a second mesh.
+- The cut is done on arrays (`tile_cut.cut_triangles`, since 0.6.21), then the mesh is written again:
+  1. The faces with a vertex beyond a plane are found (a few hundred of 16,000); the others are never looked at.
+  2. Of those whose middle is within the neighbour's box, the ones wholly beyond go and the ones the plane
+     crosses are split. Each new corner is kept as three weights over the corners of its original face, so
+     positions, UVs, normals and any other attribute are all worked out the same way, also where two planes meet.
+  3. A cut point is one vertex for the two faces of its edge: it is worked out from the end within to the end
+     beyond, which gives both faces the same numbers to the last bit.
+  4. The cut mesh takes the whole mesh's corner normals as custom normals: worked out again, they would turn along
+     the cut, where the surface goes on in the neighbour.
+
+  5.2 ms a tile in the median (3.6 to 7.7 ms, 259 tiles of 8,000 triangles): 0.4 ms to read, 2.4 ms to cut,
+  1.2 ms for the attributes and 1.2 ms to write. The first version (0.6.20) used one bmesh bisect per plane and
+  took 21 ms (13 to 36), since each call of a bmesh operator goes through the whole mesh (3 ms on 16,000
+  triangles, whatever it is given).
+- Three things that cost time or pixels on the way: the faces must be sorted in double precision (the boxes'
+  frame is Earth's; in single precision the test was half a metre off and tore holes); numpy's `mean`, `max` and
+  `min` along an axis of three are several times slower than writing the three terms out; and Blender reads or
+  writes whole-number attributes one element at a time unless the buffer is typed as a C `int` (1.7 to 2.6 ms
+  instead of 0.01 ms for a tile's corner indices, on Windows).
+- Cutting as tiles come or once the stream has settled for 0.4 s makes no difference in the number of cuts: on a
+  walk of five stops, three times each, 198 to 246 cuts against 212 to 222. So tiles are cut as they come.
 - A tool that writes tiles is a better place for this than a viewer: it has every level at hand, and it can cut
   before it simplifies each tile and keep the vertices of the cut, so that both sides share them.
 

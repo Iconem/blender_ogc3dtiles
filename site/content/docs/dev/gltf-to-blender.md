@@ -195,14 +195,25 @@ What follows for a program that reads or rewrites such a tileset:
 - The overlap hides the cracks that two meshes simplified apart would otherwise leave. It costs nothing in an
   opaque render. It shows wherever surfaces add up: in [X-ray](/features/point-clouds#x-ray-on-meshes) with *Mesh edges* at 0 the
   bands are lighter stripes over 5 to 7 % of the pixels of four views at 2 m and 6 m.
-- The tiles can be cut apart without knowing which neighbours are loaded: take the plane of each split from the
-  leaves (median of the band middles), and cut every tile by the planes of its own split and of its ancestors'.
-  A tile and its neighbour's parent are then cut at the same plane. In a trial outside the add-on (Blender's
-  bisect, 14 to 25 ms a tile in the median, by view) the stripes go, and the vertices made by the cut are 5 mm at
-  most from the neighbour's in 90 % of the cases (4 cm at worst, tiles with edges of 2.5 cm). With the middle of
-  each pair's own boxes as the plane instead, a joint between two tiles opened into a crack.
-- A tool that writes tiles is a better place for this cut than a viewer: it has every level at hand, where a
-  viewer sees a coarse tile before the leaves under it are loaded.
+- The tiles can be cut apart. Three ways of choosing the planes were tried outside the add-on (Blender's bisect,
+  14 to 25 ms a tile in the median, by view; X-ray with *Mesh edges* at 0, four views at 2 m and 6 m with 14 to
+  44 tiles of the two finest levels):
+
+  | Plane between two tiles | Needs | Result |
+  |---|---|---|
+  | Middle of the overlap of the two tiles shown side by side, whatever their levels; a tile is cut there only where that neighbour is, across the two other axes | the boxes of the tiles on screen | stripes gone, no dark line; 0 to 9 black pixels a view of 1.6 million |
+  | The split's plane taken from the leaves (median of the band middles), for the tile and all its ancestors' splits | every level of the tree | stripes gone, thin dark lines along some joints (1 to 113 black pixels a view) |
+  | Middle of the overlap of the two sibling boxes at each level, for the tile and its ancestors' splits | the tile's ancestors | stripes gone, a joint opened into a crack: the coarse middles are not the plane |
+
+  The first is the best and the only one a viewer can do while streaming, but the cut of a tile then depends on
+  its neighbours: it is made again when one of them changes level. Cutting a tile by a whole plane for each
+  same-level box that overlaps its own, without the limit to where the neighbour is, opened black lines (about
+  1,000 pixels a view): a box can overlap another by a corner.
+- Keeping a few millimetres of overlap on each side trades the dark lines for thin light ones: with 3 mm, 0.8 to
+  1.5 % of the pixels are lighter than with a clean cut (4.6 to 6.6 % as loaded). With the first way above it is
+  not needed.
+- A tool that writes tiles is a better place for this than a viewer: it has every level at hand, and it can cut
+  before it simplifies each tile and keep the vertices of the cut, so that both sides share them.
 
 ### What is joined, and what a file's vertex count says
 

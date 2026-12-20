@@ -75,6 +75,14 @@ What is left of each:
   (1.4 % of the pixels), for 0.8 ms a tile on Blender's main thread. 0.6.19: neighbours that overlap without sharing
   a vertex, as RealityCapture writes them: 84 % of the leaves' border vertices of a scan take the neighbour's normal.
   Still open: borders where two levels of detail meet, and a look by eye over a whole scan under a raking light.
+- [ ] Cut overlapping tiles at the plane between them. RealityCapture tiles overlap their neighbours by a band two
+  or three triangles wide. In X-ray with *Mesh edges* at 0 the band is drawn twice and shows as a lighter stripe
+  (5 to 17 % of the pixels in four close views of a scan); with *Mesh edges* at 3, the default, it does not show.
+  Trial outside the add-on, 2026-12-20: every box of that tileset has the same axes, so each pair of sibling boxes
+  that overlap gives one plane, in the middle of the overlap, and a tile is cut by its own planes and those of
+  its ancestors. The stripes go; cutting takes 13 to 23 ms a tile (median, by view) with Blender's bisect.
+  Open: one joint of the 6 m view opened into a thin crack, where a tile's ragged rim stops short of the plane;
+  whether cesium-native gives the sibling boxes at load; tilesets whose boxes do not share their axes.
 
 ## Globe Navigation (beta)
 

@@ -127,6 +127,7 @@ opaque render does not show it. Wherever surfaces add up it does: in [X-ray](/fe
 with *Mesh edges* near 0, the bands are drawn twice and show as lighter stripes along every tile border.
 
 **Cut Overlapping Tiles**, under the Normals fields and off by default, removes the bands (since 0.6.20):
+It is useful in X-ray only: an opaque render looks the same with or without it.
 
 - For each pair of tiles shown side by side, one plane is placed in the middle of the overlap of their two
   bounding boxes, and each tile loses what it has beyond that plane, where the other tile is. It works between

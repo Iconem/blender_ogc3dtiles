@@ -1579,11 +1579,12 @@ class TilesSceneProps(PropertyGroup):
     )
     tile_cut_overlaps: BoolProperty(
         name="Cut Overlapping Tiles",
-        description="For tilesets whose tiles overlap their neighbours by a band of triangles (RealityCapture): "
-                    "each tile is cut at the plane in the middle of the overlap with each neighbour on screen, so "
-                    "that no surface is drawn twice. The bands show as lighter stripes in X-ray with Mesh edges "
-                    "near 0. Tiles are cut again when a neighbour changes level of detail. Other tilesets are "
-                    "left as they are. Live",
+        description="Useful in X-ray only, and only for tilesets whose tiles overlap their neighbours instead of "
+                    "ending on a clean cut, as RealityCapture exports them: the bands drawn twice show as lighter "
+                    "stripes along the tile borders (X-ray with Mesh edges near 0). Each tile is cut at the plane "
+                    "in the middle of its overlap with each neighbour on screen, and cut again when a neighbour "
+                    "changes level of detail. An opaque render looks the same with or without it, and other "
+                    "tilesets are left as they are. Live",
         default=False, update=_on_tile_cut_overlaps,
     )
     backface_mode: EnumProperty(

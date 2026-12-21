@@ -10,6 +10,12 @@ main branch and not in a release zip yet.
 
 Nothing yet.
 
+## 0.6.22 (2026-12-21)
+
+- **Cut Overlapping Tiles**: the tooltip now says when it is useful (in X-ray only, for tilesets whose tiles
+  overlap, as RealityCapture exports them), and a cut is a little faster (4.3 ms a tile in the median instead of
+  4.7 on the same view).
+
 ## 0.6.21 (2026-12-20)
 
 - **Cut Overlapping Tiles is four times faster**: 5.2 ms a tile in the median (3.6 to 7.7 ms) instead of 21 ms.

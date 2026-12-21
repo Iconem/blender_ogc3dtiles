@@ -163,21 +163,21 @@ class Cut:
         """A value for each vertex of the whole mesh -> for each vertex of the cut one."""
         a = np.asarray(a)
         if not len(self.new_ids):
-            return a[self.keep_v]
+            return a.take(self.keep_v, axis=0)
         if nearest:
             r = np.arange(len(self.new_ids))
             new = a[self.new_ids[r, np.argmax(self.new_w, axis=1)]]
         else:
             g = a[self.new_ids].astype(np.float64)
             new = (g * self.new_w.reshape(self.new_w.shape + (1,) * (g.ndim - 2))).sum(axis=1).astype(a.dtype)
-        return np.concatenate([a[self.keep_v], new])
+        return np.concatenate([a.take(self.keep_v, axis=0), new])
 
     def corner(self, a, nearest: bool = False):
         """A value for each corner of the whole mesh (3 a face) -> for each corner of the cut one."""
         a = np.asarray(a)
         a3 = a.reshape((-1, 3) + a.shape[1:])
         if not len(self.made_src):
-            return a3[self.keep_f].reshape((-1,) + a.shape[1:])
+            return a3.take(self.keep_f, axis=0).reshape((-1,) + a.shape[1:])
         g = a3[self.made_src]
         if nearest:
             q = np.arange(len(g))[:, None]
@@ -185,12 +185,12 @@ class Cut:
         else:
             g = g.astype(np.float64).reshape(len(g), 3, -1)
             new = np.einsum("qij,qjc->qic", self.made_w, g).astype(a.dtype).reshape((-1, 3) + a.shape[1:])
-        return np.concatenate([a3[self.keep_f], new]).reshape((-1,) + a.shape[1:])
+        return np.concatenate([a3.take(self.keep_f, axis=0), new]).reshape((-1,) + a.shape[1:])
 
     def face(self, a):
         """A value for each face of the whole mesh -> for each face of the cut one."""
         a = np.asarray(a)
-        return np.concatenate([a[self.keep_f], a[self.made_src]])
+        return np.concatenate([a.take(self.keep_f, axis=0), a[self.made_src]])
 
 
 def _clip(P, W, src, X, F, ax, side, v):
@@ -279,7 +279,7 @@ def cut_triangles(X, F, cuts):
             far = X[:, ax] > min(c[2] for c in group) + ON_PLANE
         else:
             far = X[:, ax] < max(c[2] for c in group) - ON_PLANE
-        sub = np.flatnonzero((far[Ft[0]] | far[Ft[1]] | far[Ft[2]]) & alive)
+        sub = np.flatnonzero((far.take(Ft[0]) | far.take(Ft[1]) | far.take(Ft[2])) & alive)
         Ps = X[F[sub]]
         reach = _reach(Ps)
         for _ax, _side, v, lo, hi in group:
@@ -319,8 +319,9 @@ def cut_triangles(X, F, cuts):
     Fm = F[m_src]                                    # (q, 3): the three vertices each made corner is made of
     old = m_w.max(axis=2) == 1.0                     # (q, 3): the corner is a vertex of the whole mesh
     old_id = np.take_along_axis(Fm, np.argmax(m_w, axis=2), axis=1)
+    Fk = F.take(out.keep_f, axis=0)                  # (take: twice as fast as F[...] on rows)
     used = np.zeros(n, dtype=bool)
-    used[F[out.keep_f].ravel()] = True
+    used[Fk.ravel()] = True
     used[old_id[old]] = True
     out.keep_v = np.flatnonzero(used)
     remap = np.cumsum(used) - 1
@@ -338,5 +339,5 @@ def cut_triangles(X, F, cuts):
         out.new_ids, out.new_w = np.empty((0, 3), dtype=F.dtype), np.empty((0, 3))
     ok = (mf[:, 0] != mf[:, 1]) & (mf[:, 1] != mf[:, 2]) & (mf[:, 0] != mf[:, 2]) if q else np.zeros(0, dtype=bool)
     out.made_src, out.made_w = m_src[ok], m_w[ok]
-    out.faces = np.concatenate([remap[F[out.keep_f]], mf[ok]]).astype(np.int32)
+    out.faces = np.concatenate([remap.take(Fk), mf[ok]]).astype(np.int32)
     return out

@@ -80,7 +80,8 @@ What is left of each:
   X-ray with *Mesh edges* at 0 as lighter stripes. Each tile is cut at the middle of its overlap with each
   neighbour on screen ([what was found](/dev/gltf-to-blender#how-realitycapture-lays-out-its-tiles-a-k-d-tree-whose-tiles-overlap)).
   Since 0.6.21 the cut is done on arrays, only on the triangles at a plane (5 ms a tile instead of 21), as tiles
-  come. Still open: a dash of a few black pixels left here and there along a cut; not tried in a window by hand,
+  come. The dash of black pixels left in some corners is gone since 0.6.23 (neighbours along a face share one
+  plane). Still open: not tried in a window by hand,
   nor on another tileset of this kind.
 
 ## Globe Navigation (beta)

@@ -209,6 +209,15 @@ What follows for a program that reads or rewrites such a tileset:
   its neighbours: it is made again when one of them changes level. Cutting a tile by a whole plane for each
   same-level box that overlaps its own, without the limit to where the neighbour is, opened black lines (about
   1,000 pixels a view): a box can overlap another by a corner.
+- **Three tiles in a corner need one plane, not three.** With each pair at the middle of its own overlap, the
+  planes of two pairs along the same face differ by a few millimetres (the boxes fit their own vertices). Where
+  three tiles overlap, each can then lose the same spot to another one, in a circle, and nobody draws it: a hole
+  as wide as the planes are apart, seen as a dash of 1 by 10 pixels at 2 m (9 and 10 black pixels in two of
+  eleven views). Since 0.6.23 the pairs on one face of a tile take one plane, in the middle of what their
+  overlaps have in common, and keep it while it stays in the middle half when a tile comes or goes (else every
+  tile along the face would be cut again). Same eleven views: no black pixel, stripes still gone. Neighbours
+  with the same plane are also cut in one pass (about 13 % less time in the array part on a made-up tile of
+  16,000 triangles with seven neighbours; measured on a busy machine).
 - Keeping a few millimetres of overlap on each side trades the dark lines for thin light ones: with 3 mm, 0.8 to
   1.5 % of the pixels are lighter than with a clean cut (4.6 to 6.6 % as loaded). With the first way above it is
   not needed.

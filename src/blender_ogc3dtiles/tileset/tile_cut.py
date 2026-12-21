@@ -3,7 +3,8 @@
 Such a tileset is a k-d tree: every bounding box has the same three axes and fits its tile's vertices, and two
 tiles that are neighbours overlap by a band two or three triangles wide. The band is drawn twice, which shows
 wherever surfaces add up (X-ray with Mesh edges at 0). Here each pair of tiles that are shown side by side is given
-one plane, in the middle of the overlap of their two boxes along the axis where they overlap least, and each of the
+one plane, in the middle of the overlap of their two boxes along the axis where they overlap least (shared with the
+other pairs on the same face of a tile, see ``Registry.plan``), and each of the
 two loses what it has beyond the plane, where the other one is.
 
 The plane is between the two tiles on screen, whatever their levels of detail: the middle of a coarse pair's
@@ -21,6 +22,7 @@ MAX_FRAMES = 16             # sets of axes kept: a tileset whose boxes each have
 THIN = 0.3                  # an overlap deeper than this share of the smaller box is not a band along a split:
 #                             a sliver inside another tile, a parent and its child (additive refinement)
 MAX_GROUP = 1500            # tiles shown with the same axes: beyond, no plan (every pair is looked at)
+MIN_COMMON = 0.001          # metres: pairs share a plane when their overlaps have this much in common
 TIGHT_M = 0.005             # a box fits its tile when the vertices' extent is within this of it ...
 TIGHT_SHARE = 0.02          # ... or within this share of the box's size, whichever is larger
 
@@ -37,10 +39,12 @@ class Registry:
         self.frames: list = []                       # sets of axes (3 x 3, rows), in ECEF
         self.version = 0                             # changes with every tile that comes or goes
         self.stats = {"other axes": 0, "loose": 0}
+        self.kept: dict = {}                         # (tile key, tile key, axis) -> the plane the pair was given
 
     def clear(self) -> None:
         self.tiles.clear()
         self.frames.clear()
+        self.kept = {}
         self.version += 1
         self.stats = {"other axes": 0, "loose": 0}
 
@@ -96,7 +100,7 @@ class Registry:
         tile loses what lies beyond ``value`` along ``axis`` (``side`` 1: above it, -1: below) between ``low``
         and ``high`` on the two other axes, all in the frame of the axes. Sorted, and rounded to the tenth of a
         millimetre: the same neighbours give the same tuple."""
-        out, groups = {}, {}
+        out, groups, kept = {}, {}, {}
         for k in shown:
             b = self.tiles.get(k)
             if b is not None:
@@ -120,16 +124,50 @@ class Registry:
             r = np.arange(len(I))
             size = np.minimum((HI - LO)[I, ax], (HI - LO)[J, ax])
             ok = o[r, ax] <= THIN * size
-            mid = (ilo[I, J][r, ax] + ihi[I, J][r, ax]) / 2
             i_low = (LO[I, ax] + HI[I, ax]) < (LO[J, ax] + HI[J, ax])
-            for n_, (i, j) in enumerate(zip(I.tolist(), J.tolist())):
-                if not ok[n_]:
-                    continue
-                a = int(ax[n_])
-                v = round(float(mid[n_]), 4)
-                si = 1 if i_low[n_] else -1          # the lower of the two loses what is above the plane
-                out[keys[i]].append((a, si, v, tuple(np.round(LO[j], 4).tolist()), tuple(np.round(HI[j], 4).tolist())))
-                out[keys[j]].append((a, -si, v, tuple(np.round(LO[i], 4).tolist()), tuple(np.round(HI[i], 4).tolist())))
+            lo_, hi_ = ilo[I, J][r, ax], ihi[I, J][r, ax]
+            pairs = [(i, j, int(ax[n_]), 1 if i_low[n_] else -1)    # the lower of the two loses what is above
+                     for n_, (i, j) in enumerate(zip(I.tolist(), J.tolist())) if ok[n_]]
+            band = [[float(lo_[n_]), float(hi_[n_])] for n_ in np.flatnonzero(ok).tolist()]
+            # the pairs on one face of a tile take one plane, where their overlaps have a part in common. Each with
+            # its own middle, three tiles that meet in a corner each lose it to another: a hole of the few
+            # millimetres between the middles (measured: a dash of 1 by 10 pixels at 2 m)
+            root = list(range(len(pairs)))
+
+            def find(p):
+                while root[p] != p:
+                    root[p] = root[root[p]]
+                    p = root[p]
+                return p
+
+            face = {}
+            for p, (i, j, a, si) in enumerate(pairs):
+                for f in ((i, a, si), (j, a, -si)):
+                    q = find(face.setdefault(f, p))
+                    p_ = find(p)
+                    if q == p_:
+                        continue
+                    low, high = max(band[p_][0], band[q][0]), min(band[p_][1], band[q][1])
+                    if high - low > MIN_COMMON:
+                        root[p_] = q
+                        band[q] = [low, high]
+            names = [tuple(sorted((keys[i], keys[j]), key=str)) + (a,) for i, j, a, _si in pairs]
+            groups_ = {}
+            for p in range(len(pairs)):
+                groups_.setdefault(find(p), []).append(p)
+            for q, members in groups_.items():
+                low, high = band[q]
+                # the plane the pairs had is kept while it is within the middle half: one more tile along a face
+                # does not move the plane of all the others, which would each be cut again
+                had = [self.kept[names[p]] for p in members if names[p] in self.kept]
+                had = [v for v in had if low + (high - low) / 4 <= v <= high - (high - low) / 4]
+                v = max(set(had), key=had.count) if had else round((low + high) / 2, 4)
+                for p in members:
+                    i, j, a, si = pairs[p]
+                    kept[names[p]] = v
+                    out[keys[i]].append((a, si, v, tuple(np.round(LO[j], 4).tolist()), tuple(np.round(HI[j], 4).tolist())))
+                    out[keys[j]].append((a, -si, v, tuple(np.round(LO[i], 4).tolist()), tuple(np.round(HI[i], 4).tolist())))
+        self.kept = kept
         return {k: tuple(sorted(v)) for k, v in out.items()}
 
     def fits(self, key, lo, hi) -> bool:
@@ -282,12 +320,20 @@ def cut_triangles(X, F, cuts):
         sub = np.flatnonzero((far.take(Ft[0]) | far.take(Ft[1]) | far.take(Ft[2])) & alive)
         Ps = X[F[sub]]
         reach = _reach(Ps)
-        for _ax, _side, v, lo, hi in group:
-            u, w = [k for k in (0, 1, 2) if k != ax]
+        u, w = [k for k in (0, 1, 2) if k != ax]
+        planes = {}
+        for c in group:                              # the neighbours that share a plane: one cut for all of them
+            planes.setdefault(c[2], []).append(c[3:])
+        for v, bounds in planes.items():
 
             def near(c, t, b):
-                return (c[:, u] > lo[u]) & (c[:, u] < hi[u]) & (c[:, w] > lo[w]) & (c[:, w] < hi[w]) \
-                    & ((t[:, ax] > v + ON_PLANE) if side > 0 else (b[:, ax] < v - ON_PLANE))
+                m = (t[:, ax] > v + ON_PLANE) if side > 0 else (b[:, ax] < v - ON_PLANE)
+                cu, cw = c[:, u], c[:, w]
+                within = None
+                for lo, hi in bounds:
+                    k = (cu > lo[u]) & (cu < hi[u]) & (cw > lo[w]) & (cw < hi[w])
+                    within = k if within is None else within | k
+                return m & within
 
             new = []
             pick = np.flatnonzero(near(*reach) & alive[sub])

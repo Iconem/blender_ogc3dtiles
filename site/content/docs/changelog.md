@@ -10,6 +10,13 @@ main branch and not in a release zip yet.
 
 Nothing yet.
 
+## 0.6.23 (2026-12-21)
+
+- **Cut Overlapping Tiles: no more black dash in the corners.** Where three tiles met, each pair had its own
+  plane, a few millimetres from the next, and a spot of that size was drawn by none of them (9 and 10 black
+  pixels in two of eleven test views). The neighbours along one face of a tile now share one plane: no black
+  pixel left in the eleven views, stripes still gone. Neighbours that share a plane are cut in one pass.
+
 ## 0.6.22 (2026-12-21)
 
 - **Cut Overlapping Tiles**: the tooltip now says when it is useful (in X-ray only, for tilesets whose tiles

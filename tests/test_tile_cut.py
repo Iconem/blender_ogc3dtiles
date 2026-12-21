@@ -133,3 +133,27 @@ def test_two_planes_meet_in_a_corner_and_a_cut_stops_where_its_neighbour_does():
     cut = cut_triangles(X, F, ((0, 1, 0.3, (-9.0, -9.0, -9.0), (9.0, 0.5, 9.0)),))
     V = cut.point(X)
     assert abs(_area(V[cut.faces]).sum() - (0.3 * 0.5 + 0.5)) < 1e-9
+
+
+def test_the_pairs_on_one_face_of_a_tile_share_a_plane_and_keep_it_when_a_tile_comes():
+    r = Registry()
+    _add(r, "top", (0, 0.98, 0), (2, 2, 1))
+    _add(r, "left", (0, 0, 0), (1.02, 1.02, 1))              # its top is at 1.02, its neighbour's at 1.03:
+    _add(r, "right", (0.98, 0, 0), (2, 1.03, 1))             # each pair alone would have its own middle
+    plan = r.plan(["top", "left", "right"])
+    ys = {c[2] for c in plan["top"] if c[0] == 1}
+    assert ys == {1.0}                                       # the middle of what the two overlaps have in common
+    assert [c[2] for c in plan["left"] if c[0] == 1] == [1.0]
+    assert [c[2] for c in plan["right"] if c[0] == 1] == [1.0]
+    # a third tile under the same face, lower: the plane the others have stays (within the middle half)
+    _add(r, "more", (1.9, 0, 0), (3, 1.016, 1))
+    _add(r, "top2", (1.9, 0.98, 0), (3, 2, 1))
+    plan = r.plan(["top", "left", "right", "more", "top2"])
+    assert {c[2] for k in plan for c in plan[k] if c[0] == 1} == {1.0}
+    # no tile loses the same place to two neighbours in turn: every point of the corner has one owner
+    for x, y in ((0.99, 0.99), (1.01, 0.99), (0.99, 1.01), (1.01, 1.01), (1.004, 1.007), (0.996, 0.993)):
+        owners = [k for k in ("top", "left", "right")
+                  if all(not (lo[0] < x < hi[0] and lo[1] < y < hi[1] and ((x, y)[a] - v) * s > 0)
+                         for a, s, v, lo, hi in plan[k])
+                  and r.tiles[k].lo[0] < x < r.tiles[k].hi[0] and r.tiles[k].lo[1] < y < r.tiles[k].hi[1]]
+        assert len(owners) == 1, (x, y, owners)

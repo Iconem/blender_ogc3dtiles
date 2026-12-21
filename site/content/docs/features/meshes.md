@@ -139,12 +139,14 @@ It is useful in X-ray only: an opaque render looks the same with or without it.
   the whole one, so the shading does not change along the cut.
 - Each cut tile keeps its whole mesh beside the cut one (named `OGC3D uncut ...`): 0.7 to 0.9 MB more a tile of
   8,000 triangles, next to 9 MB for its image. Turning the option off puts every tile back as it was loaded.
+- The neighbours along one face of a tile share one plane, so that three tiles that meet in a corner leave no
+  hole between them (since 0.6.23).
 - It applies to tilesets whose bounding boxes all have the same axes and fit their tiles (within 5 mm or 2 % of
   the box). Other tilesets are left as they are.
 
 On a RealityCapture scan (eleven views from 0.35 to 12 m around two places, 3 to 76 tiles of 8,000 triangles
-each): the stripes covered up to 7 % of the pixels and are gone in every view, with 0 to 10 black pixels of
-1.6 million left along the cuts (a dash of a few pixels here and there). Lit by a low sun, 0.03 to 0.05 % of the
+each): the stripes covered up to 7 % of the pixels and are gone in every view, and no black pixel is left along the cuts
+(until 0.6.22 a dash of 9 or 10 pixels showed in two of the views, where three tiles meet in a corner). Lit by a low sun, 0.03 to 0.05 % of the
 pixels differ between the option off and on. A cut takes 5.2 ms a tile in the median (3.6 to 7.7 ms from the
 10th to the 90th percentile, 259 tiles), on Blender's main thread; it took 21 ms in 0.6.20, which used Blender's
 bisect.

@@ -249,6 +249,38 @@ What follows for a program that reads or rewrites such a tileset:
 - A tool that writes tiles is a better place for this than a viewer: it has every level at hand, and it can cut
   before it simplifies each tile and keep the vertices of the cut, so that both sides share them.
 
+### Other tilers that overlap their tiles
+
+Measured on 2026-12-21 on the open 3D Tiles meshes that [3dtiled](https://docs.3dtiled.iconem.com) lists, one
+tileset per host and provider. For each, a few sibling tiles of a deep level were downloaded and put in one frame,
+and the triangles of one tile whose centroid lies on the other's surface (closer than 5 % of the median edge) were
+counted. A tileset counts as overlapping when at least half of its neighbouring pairs have 20 such triangles or
+more, in a strip at least one edge wide. The RealityCapture scan above gives a strip 3 to 4 edges wide on every
+pair with this measure.
+
+| Written by (glTF `generator`) | Tilesets measured | With overlapping tiles | Strip, in triangle edges (median, range) | Same triangle in both tiles |
+|---|---|---|---|---|
+| Not named; files laid out as `L0/../.._lv0_group_.._2.b3dm` (Freiburg, Koblenz, Salzburg, Nürnberg, Bremen, Lübeck, Stuttgart, Zürich, Spain's PNOA) | 33 | 18 | 3.0 (1.2 to 32.6) | 99 % |
+| Agisoft Metashape | 17 | 4 | 4.7 (1.0 to 12.8) | 45 % |
+| Skyline TerraExplorer | 8 | 0 | | |
+| cesiumlab | 4 | 1 | 1.2 | 0 % |
+| ContextCapture, iTwin Capture Modeler | 3 | 0 | | |
+| DJI Terra | 2 | 0 | | |
+| Others (FME, GeoFox, GISBox, DasLOD, Vricon, X3DM, glTF-Transform) | 9 | 2 | | |
+
+- 76 tilesets out of 173 could be measured. The others had no triangle mesh at the level reached (60), points
+  (8), glTF 1 (6), meshopt (3), or did not answer.
+- The unnamed program is one tiler: the same file names, an unlit material and no generator in every tileset.
+  It was not identified. The 15 unnamed tilesets without an overlap were not checked for that layout, so 18 of 33
+  is a lower bound for it.
+- In that family a tile holds the very same triangles as its neighbour along the border, about three edges deep
+  (1 to 4 m on city meshes with edges of 0.4 to 1.2 m). Dropping the triangles a neighbour already has would do
+  there, without cutting any.
+- Metashape overlaps in some exports only, with triangles of its own on each side, as RealityCapture does.
+- What was measured is siblings of one level, a handful of tiles per tileset. *Cut Overlapping Tiles* has not
+  been run on these tilesets: their boxes are oriented tile by tile, and the option leaves such tilesets as they
+  are for now.
+
 ### What is joined, and what a file's vertex count says
 
 Two vertices are joined when they sit at exactly the same place and agree on what else a vertex carries here: its

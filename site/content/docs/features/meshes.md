@@ -53,8 +53,22 @@ dataset made for Blender. The figures are on the [Performance](/dev/performance)
 
 ## Normals
 
-A normal says which way a surface faces, so it decides how light shades it. Tiles that bring their own normals are
-shown with them. Most photogrammetry brings none, and Blender then averages the triangles around each vertex.
+A normal says which way a surface faces, so it decides how light shades it. Nothing needs setting: tiles are fixed
+as they load, while streaming. In short:
+
+- **A tile brings its normals**: they are kept. Triangles wound against their own normals are turned.
+- **A tile brings none** (most photogrammetry, RealityCapture exports among them): Blender works them out. *Sharp
+  Angle* (50 degrees by default) is the fold past which an edge stays sharp.
+- **Triangles facing the wrong way**: a triangle on its own that faces away from the surface around it is turned.
+  These are the red faces of Blender's *Face Orientation* overlay, darker once lit.
+- **Tile borders**: with *Join across Tile Borders* (on by default) a border vertex takes the normal its neighbour
+  has at that place, so no thin line shows between tiles under a raking light. This works for tiles that share
+  their border vertices and for tiles that overlap.
+- **Three lines under the fields** say what loading did since Start: tiles with normals, vertices joined and faces
+  turned, border vertices that share a neighbour's normal.
+- **Cut Overlapping Tiles** (off by default) is for X-ray only, on tilesets whose tiles overlap.
+
+The rest of this section gives the detail and the pictures.
 
 ![The Sacré-Cœur on Google Photorealistic 3D Tiles, four times. Before 0.6.13, in clay: the dome is cut into patches of different greys. From the tiles, the default: the dome is smooth. Recompute, flat: every triangle of the dome shows. Blender's Face Orientation overlay in Solid view: grey all over, with a few red slivers](/img/normals_choices.jpg)
 
@@ -115,7 +129,7 @@ line under the fields counts the border vertices that took a neighbour's normal.
 
 ![A lit surface made of many tiles, three times. With each tile's own normals: thin lines along the tile borders. With Join across Tile Borders: no lines. The difference between the two: a grid of thin lines, the tile borders](/img/normals_borders.jpg)
 
-Two lines under these fields say what loading did since Start: how many mesh tiles came with normals, the share of
+The two lines above that one say what loading did since Start: how many mesh tiles came with normals, the share of
 vertices joined and how many faces were turned. *0 with normals* and few vertices joined on a tileset that still shows
 darker triangles may mean its vertices are close but not at the same place, which joining does not catch: please
 [report it](https://github.com/Iconem/blender_ogc3dtiles/issues) with the tileset.
@@ -154,8 +168,9 @@ bisect.
 To check a tileset yourself: *Solid* view, then *Face Orientation* in the viewport's Overlays. Red is a back face.
 
 Normals only show where light does: in *Solid* view, with *Lit* or *Clay* tiles, or with the shared shader nodes. With
-*Shadeless*, no choice changes anything. Between two tiles a line can remain, since each tile is worked out alone: with
-*Clay*, *Smooth Normals* at 0 [hides it](/features/nodes-material#presets).
+*Shadeless*, no choice changes anything. Where two levels of detail meet a line can remain, since borders are joined
+between tiles of the same level only: with *Clay*, *Smooth Normals* at 0
+[hides it](/features/nodes-material#presets).
 
 Joining vertices by position is also what Ben Dyson's fork of the add-on does. How it is done here, with
 its cost: [Normals and shading](/dev/gltf-to-blender#normals-and-shading).

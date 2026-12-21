@@ -82,7 +82,10 @@ What is left of each:
   Since 0.6.21 the cut is done on arrays, only on the triangles at a plane (5 ms a tile instead of 21), as tiles
   come. The dash of black pixels left in some corners is gone since 0.6.23 (neighbours along a face share one
   plane). Still open: not tried in a window by hand,
-  nor on another tileset of this kind.
+  nor on another tileset of this kind. Other tilers overlap too
+  ([18 city meshes of one unnamed tiler, some Metashape exports](/dev/gltf-to-blender#other-tilers-that-overlap-their-tiles)),
+  with boxes oriented tile by tile, which the option skips for now: cut along the box faces of each pair, or drop
+  the triangles both tiles hold.
 
 ## Globe Navigation (beta)
 

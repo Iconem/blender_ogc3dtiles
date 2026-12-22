@@ -157,6 +157,10 @@ It is useful in X-ray only: an opaque render looks the same with or without it.
   hole between them (since 0.6.23).
 - It applies to tilesets whose bounding boxes all have the same axes and fit their tiles (within 5 mm or 2 % of
   the box). Other tilesets are left as they are.
+- It suits tilers that split along a plane and let triangles stick out past it (RealityCapture, some Metashape
+  exports). On city meshes where neighbours hold the same triangles along a jagged border (Freiburg, München,
+  Zürich and others of one tiler), it leaves part of the stripes and opens holes: leave it off there
+  ([what was measured](/dev/gltf-to-blender#other-tilers-that-overlap-their-tiles)).
 
 On a RealityCapture scan (eleven views from 0.35 to 12 m around two places, 3 to 76 tiles of 8,000 triangles
 each): the stripes covered up to 7 % of the pixels and are gone in every view, and no black pixel is left along the cuts

@@ -251,35 +251,65 @@ What follows for a program that reads or rewrites such a tileset:
 
 ### Other tilers that overlap their tiles
 
-Measured on 2026-12-21 on the open 3D Tiles meshes that [3dtiled](https://docs.3dtiled.iconem.com) lists, one
-tileset per host and provider. For each, a few sibling tiles of a deep level were downloaded and put in one frame,
-and the triangles of one tile whose centroid lies on the other's surface (closer than 5 % of the median edge) were
-counted. A tileset counts as overlapping when at least half of its neighbouring pairs have 20 such triangles or
-more, in a strip at least one edge wide. The RealityCapture scan above gives a strip 3 to 4 edges wide on every
-pair with this measure.
+Measured on 2026-12-22. For each tileset a few sibling tiles of a deep level are read and put in one frame, and the
+triangles of one tile whose centroid lies on the other's surface (closer than 5 % of the median edge) are counted.
+A tileset counts as overlapping when at least half of its neighbouring pairs have 20 such triangles or more, in a
+strip at least one edge wide. The RealityCapture scan above gives a strip 3 to 4 edges wide on every pair.
 
-| Written by (glTF `generator`) | Tilesets measured | With overlapping tiles | Strip, in triangle edges (median, range) | Same triangle in both tiles |
-|---|---|---|---|---|
-| Not named; files laid out as `L0/../.._lv0_group_.._2.b3dm` (Freiburg, Koblenz, Salzburg, Nürnberg, Bremen, Lübeck, Stuttgart, Zürich, Spain's PNOA) | 33 | 18 | 3.0 (1.2 to 32.6) | 99 % |
-| Agisoft Metashape | 17 | 4 | 4.7 (1.0 to 12.8) | 45 % |
-| Skyline TerraExplorer | 8 | 0 | | |
-| cesiumlab | 4 | 1 | 1.2 | 0 % |
-| ContextCapture, iTwin Capture Modeler | 3 | 0 | | |
-| DJI Terra | 2 | 0 | | |
-| Others (FME, GeoFox, GISBox, DasLOD, Vricon, X3DM, glTF-Transform) | 9 | 2 | | |
+**Public tilesets.** One tileset per host and provider among the open 3D Tiles that
+[3dtiled](https://docs.3dtiled.iconem.com) lists: 173, of which 99 are meshes (60 are Gaussian splats, 9 point
+clouds, 5 did not answer or have no sibling tiles). 82 meshes have neighbouring pairs to measure. The program is
+read from the glTF `generator` of the tiles, or from the tileset's `asset`; one family names nothing and is known
+by its file names.
 
-- 76 tilesets out of 173 could be measured. The others had no triangle mesh at the level reached (60), points
-  (8), glTF 1 (6), meshopt (3), or did not answer.
-- The unnamed program is one tiler: the same file names, an unlit material and no generator in every tileset.
-  It was not identified. The 15 unnamed tilesets without an overlap were not checked for that layout, so 18 of 33
-  is a lower bound for it.
-- In that family a tile holds the very same triangles as its neighbour along the border, about three edges deep
-  (1 to 4 m on city meshes with edges of 0.4 to 1.2 m). Dropping the triangles a neighbour already has would do
-  there, without cutting any.
-- Metashape overlaps in some exports only, with triangles of its own on each side, as RealityCapture does.
-- What was measured is siblings of one level, a handful of tiles per tileset. *Cut Overlapping Tiles* has not
-  been run on these tilesets: their boxes are oriented tile by tile, and the option leaves such tilesets as they
-  are for now.
+| Written by | Measured | Tiles overlap | Strip, in triangle edges (median, range) | Same triangle in both tiles | Bounding volumes of siblings |
+|---|---|---|---|---|---|
+| Unnamed, files `L0/../.._lv0_group_.._2.b3dm` (Freiburg, Koblenz, Salzburg, Nürnberg, Bremen, Lübeck, Stuttgart, München, Zürich, Spain's PNOA) | 25 | 17 | 2.7 (1.2 to 8.5) | 99 % | boxes; axes differ between siblings in 16, shared in 9 |
+| Agisoft Metashape | 17 | 4 | 4.7 (1.0 to 12.8) | 45 % | boxes with the parent's axes (16), sphere (1) |
+| Skyline TerraExplorer / PhotoMesh | 8 | 0 | | | regions (5), boxes with the parent's axes (3) |
+| cesiumlab | 4 | 1 | 1.2 | 0 % | boxes with the parent's axes |
+| ContextCapture, iTwin Capture Modeler | 3 | 0 | | | spheres |
+| FME | 3 | 1 | 28.7 | 18 % | regions |
+| DJI Terra | 2 | 0 | | | boxes with the parent's axes |
+| glTF 1 tiles of 2015 to 2019 (Lille, Remscheid, Helsinki, Stalowa Wola, Macao) | 5 | 0 | | | regions, spheres |
+| No program named, other layouts | 9 | 2 | 8.4 | 97 % | mixed |
+| Others (GeoFox, GISBox, DasLOD, Vricon, X3DM, Geoflow, glTF-Transform) | 8 | 0 | | | mixed |
+
+- **The unnamed family is one tiler.** The root tilesets of Freiburg, Koblenz, Nürnberg and a Spanish city have the
+  same layout and the same `Lx/XX/x_y_z_lvN_group_i_j.b3dm` names; the tiles have an unlit material and no
+  `generator`. Which program it is was not found in any source. nFrames SURE (now Esri's, the engine of ArcGIS
+  Reality Studio) is likely: it writes 3D Tiles 1.0 with "data-dependent bounding boxes", and Stuttgart's mesh was
+  made with Esri's engine. Not proven.
+- **In that family a tile holds the very same triangles as its neighbour** along the border, about three edges
+  deep (1 to 4 m on city meshes), and the border follows triangle edges: it is not a plane.
+- **Metashape overlaps in some exports only**, with triangles of its own on each side, as RealityCapture does. Its
+  manual has no setting for it. No vendor's documentation mentions overlapping tiles (Metashape, RealityScan,
+  ContextCapture, PhotoMesh, DJI Terra, SURE: nothing found).
+- cesiumlab is a Chinese commercial converter (OSGB, terrain, BIM to 3D Tiles), not related to Cesium.
+
+**Open-source tilers**, the mesh tilers the 3dtiled desktop app offers, run on one mesh (a 1 km terrain of 2 million
+triangles with 40 blocks, edges of 1.2 m) and read in source:
+
+| Tiler | A triangle that crosses a split | Pairs that overlap | Bounding volumes |
+|---|---|---|---|
+| Obj2Tiles 1.10.2 | cut at the plane (`MeshT.Split`) | 0 of 94, three levels. With `--overlap 3`: 92 of 94, strip of 3 to 5 edges | boxes fitted to the content, touching |
+| mago-3d-tiler 1.18.1, `--photogrammetry` | cut at the plane, then given by barycentre | 0 of 136, six levels. Coarse levels reach 0.2 edge past the neighbour (border vertices are pushed out by 0.3 to 0.5 % of the node) | regions, the octree cells, touching |
+| mago-3d-tiler 1.18.1, default | one file is one object: no split | nothing to measure | one region |
+| rusty-tiles 0.4.1 | whole, to the cell of its centroid | 0 of 150 (one artefact). Leaf borders are jagged, nothing is held twice | boxes fitted to the content, overlapping by about one edge |
+| fanvanzh/3dtiles 0.4 (source only) | geometry of the OSGB copied as it is | not run: what the OSGB holds | box of the vertices |
+| Nexus nxsbuild (source only) | whole, to the side that holds most of its vertices | not run; not 3D Tiles | |
+
+So among open-source tilers only Obj2Tiles can overlap, and only when asked (`--overlap`, 0 by default).
+
+**What this means for *Cut Overlapping Tiles*.** A plane between two tiles is right where the tiler split along a
+plane and let triangles stick out: RealityCapture, Metashape, Obj2Tiles with `--overlap`. In the unnamed family the
+border is not a plane. The option does run on those of its tilesets whose boxes share their axes (München: 250 of
+343 tiles cut), and it is wrong there: of the 7 to 10 % of pixels the stripes cover in X-ray, part remains, and
+holes open (1,000 to 5,300 black pixels a view of 1.6 million). For that family the fix is to drop from one tile
+the triangles its neighbour also holds, not to cut. Not done.
+
+Limits: siblings of one level, a handful of tiles per tileset; 8 tilesets of the unnamed family show no overlap at
+the level reached, not looked into; the scripts and results are kept outside the repository.
 
 ### What is joined, and what a file's vertex count says
 

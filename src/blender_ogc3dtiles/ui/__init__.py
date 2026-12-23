@@ -1120,12 +1120,14 @@ class OGC3D_OT_StartStream(Operator):
         _nm_report.reset_normals_report()           # the line under Normals counts from this Start
         from ..tileset.border_normals import REGISTRY as _borders
         _borders.clear()
-        from ..tileset.tile_cut import REGISTRY as _cuts
+        from ..tileset.tile_cut import REGISTRY as _cuts, SAME as _same
         _cuts.clear()
+        _same.clear()
         from .. import io as _io_cut
         _io_cut.TILE_CUT = bool(getattr(props, "tile_cut_overlaps", False))
         _io_cut._cut_sig.clear()
         _io_cut._cut_todo.clear()
+        _io_cut._cut_mid.clear()
         _io_cut._cut_replan[0] = True
         items = _enabled_items(props)
         if not items:
@@ -2292,14 +2294,14 @@ def _view_for(st):
 
 
 def _cut_register(st, key, name, payload) -> None:
-    """Cut Overlapping Tiles: a built mesh tile's box, for the plan of the cuts."""
+    """Cut Overlapping Tiles: a built mesh tile, for the plan of the cuts. With its box when it has one."""
     if payload is None or payload.get("points") or payload.get("voxel_grid") or payload.get("tile_ecef") is None:
         return
+    from ..tileset.tile_cut import REGISTRY, SAME
+    SAME.add(key, name, payload["tile_ecef"], id(st))
     vol = getattr(st["backend"], "tile_volumes", {}).get(key)
-    if vol is None or vol[0] != "box":
-        return
-    from ..tileset.tile_cut import REGISTRY
-    REGISTRY.add(key, name, vol[1], vol[2], payload["tile_ecef"])
+    if vol is not None and vol[0] == "box":
+        REGISTRY.add(key, name, vol[1], vol[2], payload["tile_ecef"])
 
 
 def _cut_register_all() -> None:
@@ -2320,17 +2322,18 @@ CUT_SETTLE_S = 0.0          # ... as the tiles come. Above 0: only once nothing 
 
 def _tick_cut(changed: bool) -> None:
     from .. import io as _io
-    from ..tileset.tile_cut import REGISTRY
-    if not REGISTRY.tiles:
+    from ..tileset.tile_cut import REGISTRY, SAME
+    if not SAME.tiles:
         return
     try:
-        if changed or _io._cut_replan[0] or _io._cut_seen[0] is None or _io._cut_seen[0][0] != REGISTRY.version:
+        if changed or _io._cut_replan[0] or _io._cut_seen[0] is None \
+                or _io._cut_seen[0][:3] != (REGISTRY.version, SAME.version, len(SAME.kind)):
             shown = {}
             for st in _state["streams"].values():
                 tiles = st["tiles"]
                 for k in st["render_keys"]:
                     rec = tiles.get(k)
-                    if rec is not None and rec.visible and k in REGISTRY.tiles:
+                    if rec is not None and rec.visible and k in SAME.tiles:
                         shown[k] = rec.holder
             _io.tile_cut_plan(shown)
         if not _io._cut_todo:

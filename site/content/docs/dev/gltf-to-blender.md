@@ -305,8 +305,27 @@ So among open-source tilers only Obj2Tiles can overlap, and only when asked (`--
 plane and let triangles stick out: RealityCapture, Metashape, Obj2Tiles with `--overlap`. In the unnamed family the
 border is not a plane. The option does run on those of its tilesets whose boxes share their axes (München: 250 of
 343 tiles cut), and it is wrong there: of the 7 to 10 % of pixels the stripes cover in X-ray, part remains, and
-holes open (1,000 to 5,300 black pixels a view of 1.6 million). For that family the fix is to drop from one tile
-the triangles its neighbour also holds, not to cut. Not done.
+holes open (1,000 to 5,300 black pixels a view of 1.6 million).
+
+Why: the two tiles hold the very same triangles (their corners are 0.02 mm apart at most, single-float
+rounding), along a border that follows triangle edges. The boxes' overlap only bounds how far that border
+wanders, 3 to 13 m on the pairs measured, and the doubled strip sits anywhere in it: on one pair 90 % of it lies
+on one side of the middle plane. So the plane takes from a tile triangles its neighbour does not have (4 to 23
+m² a pair at the two deepest levels, far more higher up), and pairs whose overlap is deep are not cut at all.
+
+Since 0.6.24 the add-on drops from one tile the triangles its neighbour also holds instead (`Same`,
+`same_faces` in `tileset/tile_cut.py`):
+
+- Triangles are matched by their middles in ECEF, within 1 % of an edge, in eight grids half a cell apart so
+  that rounding never separates two that match.
+- Of two tiles shown, the first by its key keeps the shared triangles. Neighbours are found by the bounds of
+  their meshes, so no bounding box is needed.
+- Which method a tileset gets is measured on its first pairs: a sample of one tile's triangles is tested against
+  the other's surface, and of those on it, the share that are the neighbour's own decides (90 % or more: drop;
+  less: planes). München: 78 of 79 and 98 of 99. A RealityCapture scan: 65 of 214, so it keeps the plane cut.
+- On München in X-ray, two views of 49 and 317 tiles: stripes on 13 to 14 % of the pixels as loaded, none after,
+  no black pixel added. 19 ms a tile in the median.
+- Between two levels of detail the triangles differ and nothing is dropped.
 
 Limits: siblings of one level, a handful of tiles per tileset; 8 tilesets of the unnamed family show no overlap at
 the level reached, not looked into; the scripts and results are kept outside the repository.

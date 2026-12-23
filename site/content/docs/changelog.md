@@ -10,6 +10,19 @@ main branch and not in a release zip yet.
 
 Nothing yet.
 
+## 0.6.24 (2026-12-23)
+
+- **Cut Overlapping Tiles now works on city meshes whose neighbours hold the same triangles** (Freiburg, München,
+  Zürich and the others of that tiler). Their borders follow triangle edges and wander metres away from any
+  plane, so the plane cut left stripes and opened holes there. Now one of the two tiles drops the triangles its
+  neighbour also holds, and no plane is used. On München in X-ray (two views, 49 and 317 tiles): the stripes
+  covered 13 to 14 % of the pixels and are gone, with no black pixel added.
+- The add-on picks the method by itself, on the first pairs of neighbours of each tileset: it counts how many of
+  the doubled triangles are the neighbour's own (98 % on München, 30 % on a RealityCapture scan, which keeps the
+  plane cut as before). The console says which was picked.
+- The drop needs no bounding box: it also runs on tilesets with regions, spheres, or boxes that each have their
+  own axes.
+
 ## 0.6.23 (2026-12-21)
 
 - **Cut Overlapping Tiles: no more black dash in the corners.** Where three tiles met, each pair had its own

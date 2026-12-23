@@ -240,9 +240,10 @@ def _on_tile_cut_overlaps(self, context):
             _cut_register_all()
             _io._cut_replan[0] = True
         else:
-            from .tile_cut import REGISTRY
+            from .tile_cut import REGISTRY, SAME
             _io.tile_cut_off()
             REGISTRY.clear()
+            SAME.clear()
     except Exception as e:                           # noqa: BLE001
         print(f"[3DTiles] tile cut: {e}")
 
@@ -1583,8 +1584,9 @@ class TilesSceneProps(PropertyGroup):
                     "ending on a clean cut, as RealityCapture exports them: the bands drawn twice show as lighter "
                     "stripes along the tile borders (X-ray with Mesh edges near 0). Each tile is cut at the plane "
                     "in the middle of its overlap with each neighbour on screen, and cut again when a neighbour "
-                    "changes level of detail. An opaque render looks the same with or without it, and other "
-                    "tilesets are left as they are. Live",
+                    "changes level of detail. Where two neighbours hold the very same triangles instead (city "
+                    "meshes such as Freiburg or München), one of the two drops them and no plane is used. An "
+                    "opaque render looks the same with or without it, and other tilesets are left as they are. Live",
         default=False, update=_on_tile_cut_overlaps,
     )
     backface_mode: EnumProperty(

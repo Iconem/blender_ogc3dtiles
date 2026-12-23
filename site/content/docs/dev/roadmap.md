@@ -75,6 +75,9 @@ What is left of each:
   (1.4 % of the pixels), for 0.8 ms a tile on Blender's main thread. 0.6.19: neighbours that overlap without sharing
   a vertex, as RealityCapture writes them: 84 % of the leaves' border vertices of a scan take the neighbour's normal.
   Still open: borders where two levels of detail meet, and a look by eye over a whole scan under a raking light.
+- [x] City meshes whose neighbours hold the same triangles (Freiburg, München...): one tile drops them, no
+  plane (0.6.24). The add-on measures which method a tileset needs. Still open: stripes where two levels of
+  detail meet, and reading each neighbour's mesh costs most of the 19 ms a tile.
 - [x] Cut overlapping tiles at the plane between them (*Cut Overlapping Tiles* under Normals, 0.6.20, off by
   default). RealityCapture tiles overlap their neighbours by a band two or three triangles wide, which shows in
   X-ray with *Mesh edges* at 0 as lighter stripes. Each tile is cut at the middle of its overlap with each
@@ -84,8 +87,8 @@ What is left of each:
   plane). Still open: not tried in a window by hand,
   nor on another tileset of this kind. Other tilers overlap too
   ([17 city meshes of one unnamed tiler, some Metashape exports](/dev/gltf-to-blender#other-tilers-that-overlap-their-tiles)).
-  On the unnamed tiler's meshes the border between two tiles is not a plane and the cut opens holes: turn the
-  option off there until tiles drop the triangles their neighbour also holds.
+  On the unnamed tiler's meshes the border between two tiles is not a plane: since 0.6.24 tiles drop the
+  triangles their neighbour also holds there (item above).
 
 ## Globe Navigation (beta)
 

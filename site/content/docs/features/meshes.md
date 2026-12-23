@@ -66,7 +66,8 @@ as they load, while streaming. In short:
   their border vertices and for tiles that overlap.
 - **Three lines under the fields** say what loading did since Start: tiles with normals, vertices joined and faces
   turned, border vertices that share a neighbour's normal.
-- **Cut Overlapping Tiles** (off by default) is for X-ray only, on tilesets whose tiles overlap.
+- **Cut Overlapping Tiles** (off by default) is for X-ray only, on tilesets whose tiles overlap: cut at a plane,
+  or without the triangles a neighbour also holds, whichever the tileset needs.
 
 The rest of this section gives the detail and the pictures.
 
@@ -157,10 +158,16 @@ It is useful in X-ray only: an opaque render looks the same with or without it.
   hole between them (since 0.6.23).
 - It applies to tilesets whose bounding boxes all have the same axes and fit their tiles (within 5 mm or 2 % of
   the box). Other tilesets are left as they are.
-- It suits tilers that split along a plane and let triangles stick out past it (RealityCapture, some Metashape
-  exports). On city meshes where neighbours hold the same triangles along a jagged border (Freiburg, München,
-  Zürich and others of one tiler), it leaves part of the stripes and opens holes: leave it off there
-  ([what was measured](/dev/gltf-to-blender#other-tilers-that-overlap-their-tiles)).
+- The plane suits tilers that split along a plane and let triangles stick out past it (RealityCapture, some
+  Metashape exports). City meshes of another tiler (Freiburg, München, Zürich and others) give two neighbours the
+  very same triangles along a border that follows triangle edges, metres away from any plane. There one of the
+  two tiles drops the triangles the other also holds, and no plane is used (since 0.6.24). This needs no
+  bounding box, so it also runs where the boxes each have their own axes.
+- The add-on picks the method for each tileset, on its first pairs of neighbours: where nearly all the doubled
+  triangles are the neighbour's own (90 % or more), they are dropped; otherwise tiles are cut at planes. The
+  console says which ([what was measured](/dev/gltf-to-blender#other-tilers-that-overlap-their-tiles)).
+- Triangles are only dropped between tiles of the same level of detail: where two levels meet they differ, and
+  a stripe can remain there.
 
 On a RealityCapture scan (eleven views from 0.35 to 12 m around two places, 3 to 76 tiles of 8,000 triangles
 each): the stripes covered up to 7 % of the pixels and are gone in every view, and no black pixel is left along the cuts
@@ -168,6 +175,10 @@ each): the stripes covered up to 7 % of the pixels and are gone in every view, a
 pixels differ between the option off and on. A cut takes 5.2 ms a tile in the median (3.6 to 7.7 ms from the
 10th to the 90th percentile, 259 tiles), on Blender's main thread; it took 21 ms in 0.6.20, which used Blender's
 bisect.
+
+On München's public mesh (two views from 120 and 400 m, 49 and 317 tiles): the stripes covered 13 to 14 % of the
+pixels and are gone, and no black pixel is added. Dropping the shared triangles takes 19 ms a tile in the median
+(7 to 41 ms from the 10th to the 90th percentile, 457 drops), most of it reading the neighbours' meshes.
 
 To check a tileset yourself: *Solid* view, then *Face Orientation* in the viewport's Overlays. Red is a back face.
 

@@ -12,6 +12,13 @@ overlap is not the middle of the finer pair's under it (measured: off by 0.5 cm 
 at the root's children), so a tile's cuts change when a neighbour is replaced by its children or its parent.
 
 ``Registry`` keeps the boxes, ``plan`` gives the cuts of the tiles shown. No bpy here: ``io`` cuts the meshes.
+
+Other tilers (the city meshes whose files are named ``..._lv0_group_0_1.b3dm``) give two neighbours the very same
+triangles along a border that follows triangle edges and wanders metres away from any plane. A plane there takes
+triangles the neighbour does not have. ``Same`` handles those: a tile drops the triangles a neighbour shown beside
+it also holds (``same_faces``), whatever the bounding volumes. Which of the two a tileset gets is measured on its
+first pairs of tiles (``Same.vote``): of the triangles of one that lie on the other's surface (``on_surface``),
+are nearly all the other's own triangles?
 """
 from __future__ import annotations
 
@@ -40,11 +47,13 @@ class Registry:
         self.version = 0                             # changes with every tile that comes or goes
         self.stats = {"other axes": 0, "loose": 0}
         self.kept: dict = {}                         # (tile key, tile key, axis) -> the plane the pair was given
+        self.near: dict = {}                         # tile key -> the tiles the last plan cut it at
 
     def clear(self) -> None:
         self.tiles.clear()
         self.frames.clear()
         self.kept = {}
+        self.near = {}
         self.version += 1
         self.stats = {"other axes": 0, "loose": 0}
 
@@ -100,7 +109,7 @@ class Registry:
         tile loses what lies beyond ``value`` along ``axis`` (``side`` 1: above it, -1: below) between ``low``
         and ``high`` on the two other axes, all in the frame of the axes. Sorted, and rounded to the tenth of a
         millimetre: the same neighbours give the same tuple."""
-        out, groups, kept = {}, {}, {}
+        out, groups, kept, near = {}, {}, {}, {}
         for k in shown:
             b = self.tiles.get(k)
             if b is not None:
@@ -165,9 +174,12 @@ class Registry:
                 for p in members:
                     i, j, a, si = pairs[p]
                     kept[names[p]] = v
+                    near.setdefault(keys[i], []).append(keys[j])
+                    near.setdefault(keys[j], []).append(keys[i])
                     out[keys[i]].append((a, si, v, tuple(np.round(LO[j], 4).tolist()), tuple(np.round(HI[j], 4).tolist())))
                     out[keys[j]].append((a, -si, v, tuple(np.round(LO[i], 4).tolist()), tuple(np.round(HI[i], 4).tolist())))
         self.kept = kept
+        self.near = near
         return {k: tuple(sorted(v)) for k, v in out.items()}
 
     def fits(self, key, lo, hi) -> bool:
@@ -292,19 +304,24 @@ def _same_rows(key):
     return first, inv
 
 
-def cut_triangles(X, F, cuts):
+def cut_triangles(X, F, cuts, drop=None):
     """The triangles ``F`` (m, 3) of the vertices ``X`` (n, 3, float64, in the frame of the boxes' axes) cut by
     ``cuts`` (``Registry.plan``): a triangle whose middle is within a cut's bounds goes when it lies beyond the
-    plane, and is split when the plane crosses it. A ``Cut``, or None when no triangle is touched.
+    plane, and is split when the plane crosses it. ``drop``: the triangles that go whole (``same_faces``).
+    A ``Cut``, or None when no triangle is touched.
 
     Only the triangles that reach a plane are looked at: the cost is that of finding them."""
     X = np.asarray(X, dtype=np.float64)
     F = np.asarray(F)
     m = len(F)
-    if not m or not cuts:
+    if drop is not None and not len(drop):
+        drop = None
+    if not m or (not cuts and drop is None):
         return None
     Ft = np.ascontiguousarray(F.T, dtype=np.intp)
     alive = np.ones(m, dtype=bool)
+    if drop is not None:
+        alive[drop] = False
     m_src = np.empty(0, dtype=np.int64)
     m_w = np.empty((0, 3, 3))
     m_p = np.empty((0, 3, 3))
@@ -387,3 +404,183 @@ def cut_triangles(X, F, cuts):
     out.made_src, out.made_w = m_src[ok], m_w[ok]
     out.faces = np.concatenate([remap.take(Fk), mf[ok]]).astype(np.int32)
     return out
+
+
+# ── neighbours that hold the same triangles ───────────────────────────────────────────────────────────────────
+SAME_SHARE = 0.01           # two triangles are the same when their middles are this share of an edge apart, or less
+SAME_MIN = 2e-4             # ... and not less than this, in metres (single floats 100 m from a tile's origin)
+VOTE_DOUBLED = 60           # triangles found on a neighbour's surface before a tileset's kind is decided
+VOTE_PAIRS = 10             # ... or this many pairs looked at: then it is cut at planes, as before
+VOTE_SAME = 0.9             # same triangles, of those on the neighbour's surface: above, the tileset is of this kind
+VOTE_SAMPLE = 300           # triangles of a pair that are tested against the neighbour's surface
+ON_SURFACE = 0.05           # of an edge: a middle this near the neighbour's surface is on it
+
+
+class _Mesh:
+    __slots__ = ("name", "M", "group", "lo", "hi")
+
+
+class Same:
+    """The mesh tiles built, each with its tileset (``group``) and, once read, the bounds of its mesh in ECEF.
+    Main thread only."""
+
+    def __init__(self):
+        self.tiles: dict = {}                        # tile key -> _Mesh
+        self.kind: dict = {}                         # group -> "plane" or "same", once decided
+        self.votes: dict = {}                        # group -> [pairs looked at, on the surface, same triangles]
+        self.seen: set = set()                       # pairs looked at
+        self.version = 0
+
+    def clear(self) -> None:
+        self.tiles.clear()
+        self.kind.clear()
+        self.votes.clear()
+        self.seen.clear()
+        self.version += 1
+
+    def add(self, key, name: str, M, group) -> None:
+        t = _Mesh()
+        t.name, t.group, t.lo, t.hi = name, group, None, None
+        t.M = np.asarray(M, dtype=np.float64).reshape(4, 4)
+        self.tiles[key] = t
+        self.version += 1
+
+    def remove(self, key) -> None:
+        if self.tiles.pop(key, None) is not None:
+            self.version += 1
+
+    def bounds(self, key, lo, hi) -> None:
+        """The tile's mesh reaches from ``lo`` to ``hi`` in its own space."""
+        t = self.tiles.get(key)
+        if t is None:
+            return
+        lo, hi = np.asarray(lo, dtype=np.float64), np.asarray(hi, dtype=np.float64)
+        c = np.array([[(lo, hi)[i >> k & 1][k] for k in range(3)] for i in range(8)])
+        e = c @ t.M[:3, :3].T + t.M[:3, 3]
+        t.lo, t.hi = e.min(axis=0), e.max(axis=0)
+
+    def vote(self, group, pair, doubled: int, same: int):
+        """A pair of neighbours looked at: ``doubled`` triangles of one lie on the other's surface, ``same`` of
+        them are the other's own. The tileset's kind once there is enough to tell, else None."""
+        if pair in self.seen or group in self.kind:
+            return self.kind.get(group)
+        self.seen.add(pair)
+        v = self.votes.setdefault(group, [0, 0, 0])
+        v[0] += 1
+        v[1] += int(doubled)
+        v[2] += int(same)
+        if v[1] >= VOTE_DOUBLED:
+            self.kind[group] = "same" if v[2] >= VOTE_SAME * v[1] else "plane"
+        elif v[0] >= VOTE_PAIRS:
+            self.kind[group] = "plane"
+        return self.kind.get(group)
+
+    def plan(self, shown, planes=()) -> dict:
+        """{key: neighbours} for the keys of ``shown`` (not those of ``planes``, which are cut at planes): the
+        tiles shown whose bounds meet the tile's and that keep the triangles the two have in common. Of two
+        tiles handled here the first by its key keeps them; a tile cut at planes keeps all it has of them."""
+        planes = set(planes)
+        keys = [k for k in shown if k in self.tiles and self.tiles[k].lo is not None]
+        out = {k: () for k in shown if k in self.tiles and k not in planes}
+        by_group = {}
+        for k in keys:
+            by_group.setdefault(self.tiles[k].group, []).append(k)
+        for ks in by_group.values():
+            n = len(ks)
+            if n < 2 or n > MAX_GROUP or all(k in planes for k in ks):
+                continue
+            LO = np.array([self.tiles[k].lo for k in ks])
+            HI = np.array([self.tiles[k].hi for k in ks])
+            hit = ((np.minimum(HI[:, None, :], HI[None, :, :]) - np.maximum(LO[:, None, :], LO[None, :, :])) > 0).all(axis=2)
+            np.fill_diagonal(hit, False)
+            order = sorted(range(n), key=lambda i: str(ks[i]))
+            rank = np.empty(n, dtype=np.int64)
+            rank[order] = np.arange(n)
+            for i, j in zip(*np.nonzero(hit)):
+                k, o = ks[i], ks[j]
+                if k in planes:
+                    continue
+                if o in planes or rank[j] < rank[i]:
+                    out[k] += (o,)
+        return {k: tuple(sorted(v, key=str)) for k, v in out.items()}
+
+
+SAME = Same()
+
+
+def _cells(P):
+    """Rows of whole numbers (r, 3) as one number each."""
+    h = np.zeros(len(P), dtype=np.uint64)
+    for j in range(3):
+        h = (h ^ P[:, j].astype(np.int64).view(np.uint64)) * np.uint64(0x9E3779B97F4A7C15)
+        h ^= h >> np.uint64(29)
+    return h
+
+
+def same_faces(CA, CB, edge: float):
+    """The triangles of A (their middles ``CA``, (m, 3), float64) that B (``CB``) also holds: the numbers of
+    those whose middle is at one of B's, within ``SAME_SHARE`` of ``edge`` (the size of A's triangles). Both in
+    the same frame. Only the middles within the bounds the two have in common are compared."""
+    if not len(CA) or not len(CB):
+        return np.empty(0, dtype=np.intp)
+    q = max(SAME_MIN, SAME_SHARE * float(edge)) * 2.0        # a cell: middles half of it apart share one
+    lo = np.maximum(CA.min(axis=0), CB.min(axis=0)) - q
+    hi = np.minimum(CA.max(axis=0), CB.max(axis=0)) + q
+    if (hi < lo).any():
+        return np.empty(0, dtype=np.intp)
+    ia = np.flatnonzero(((CA >= lo) & (CA <= hi)).all(axis=1))
+    ib = np.flatnonzero(((CB >= lo) & (CB <= hi)).all(axis=1))
+    if not len(ia) or not len(ib):
+        return np.empty(0, dtype=np.intp)
+    a, b = (CA[ia] - lo) / q, (CB[ib] - lo) / q
+    hit = np.zeros(len(ia), dtype=bool)
+    # two middles less than half a cell apart are in the same cell of one of eight grids, each half a cell off
+    for n in range(8):
+        off = np.array([n & 1, n >> 1 & 1, n >> 2 & 1]) * 0.5
+        hit |= np.isin(_cells(np.floor(a + off)), _cells(np.floor(b + off)))
+    return ia[hit]
+
+
+def on_surface(P, T, tol: float):
+    """For each point of ``P`` (k, 3): is it within ``tol`` of one of the triangles ``T`` (q, 3, 3), over it?
+    Every point against every triangle: for the few hundred of a pair that decide a tileset's kind."""
+    P, T = np.asarray(P, dtype=np.float64), np.asarray(T, dtype=np.float64)
+    out = np.zeros(len(P), dtype=bool)
+    if not len(P) or not len(T):
+        return out
+    a, e1, e2 = T[:, 0], T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]
+    nrm = np.cross(e1, e2)
+    ln = np.sqrt((nrm * nrm).sum(axis=1))
+    ok = ln > 0
+    a, e1, e2, nrm = a[ok], e1[ok], e2[ok], nrm[ok] / ln[ok][:, None]
+    d11, d12, d22 = (e1 * e1).sum(axis=1), (e1 * e2).sum(axis=1), (e2 * e2).sum(axis=1)
+    det = d11 * d22 - d12 * d12
+    step = max(1, 400000 // max(1, len(a)))
+    for s in range(0, len(P), step):
+        w = P[s:s + step, None, :] - a[None, :, :]               # (p, q, 3)
+        h = np.abs((w * nrm[None]).sum(axis=2))
+        w1, w2 = (w * e1[None]).sum(axis=2), (w * e2[None]).sum(axis=2)
+        u = (d22 * w1 - d12 * w2) / det
+        v = (d11 * w2 - d12 * w1) / det
+        out[s:s + step] = ((h <= tol) & (u >= -0.02) & (v >= -0.02) & (u + v <= 1.02)).any(axis=1)
+    return out
+
+
+def pair_vote(CA, PA, CB, PB, edge: float):
+    """Two neighbours (the middles and corners of their triangles, in one frame): (how many of a sample of A's
+    triangles within B's bounds lie on B's surface, how many of those B also holds)."""
+    lo, hi = CB.min(axis=0), CB.max(axis=0)
+    ia = np.flatnonzero(((CA >= lo) & (CA <= hi)).all(axis=1))
+    if not len(ia):
+        return 0, 0
+    if len(ia) > VOTE_SAMPLE:
+        ia = ia[np.linspace(0, len(ia) - 1, VOTE_SAMPLE).astype(np.intp)]
+    c = CA[ia]
+    lo, hi = c.min(axis=0) - edge, c.max(axis=0) + edge
+    ib = np.flatnonzero((PB.max(axis=1) >= lo).all(axis=1) & (PB.min(axis=1) <= hi).all(axis=1))
+    on = on_surface(c, PB[ib], ON_SURFACE * edge)
+    if not on.any():
+        return 0, 0
+    same = np.zeros(len(CA), dtype=bool)
+    same[same_faces(CA, CB, edge)] = True
+    return int(on.sum()), int((on & same[ia]).sum())

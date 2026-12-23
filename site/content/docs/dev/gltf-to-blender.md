@@ -277,9 +277,11 @@ by its file names.
 
 - **The unnamed family is one tiler.** The root tilesets of Freiburg, Koblenz, Nürnberg and a Spanish city have the
   same layout and the same `Lx/XX/x_y_z_lvN_group_i_j.b3dm` names; the tiles have an unlit material and no
-  `generator`. Which program it is was not found in any source. nFrames SURE (now Esri's, the engine of ArcGIS
-  Reality Studio) is likely: it writes 3D Tiles 1.0 with "data-dependent bounding boxes", and Stuttgart's mesh was
-  made with Esri's engine. Not proven.
+  `generator`. It is Esri's ArcGIS Reality (the former nFrames SURE engine): the Esri 3D team's own demo
+  account on ArcGIS Online publishes "Zürich - mesh (3D tiles)", described as "created with ArcGIS Reality", and
+  that tileset has the same root layout (`L11/DA/..._lv11_0.json`), the same `..._lvN_group_i_j.b3dm` names and
+  the same glTF inside (same key order, unlit material, same node matrix) as München's (checked 2026-12-24).
+  The tables below still say "unnamed" for it.
 - **In that family a tile holds the very same triangles as its neighbour** along the border, about three edges
   deep (1 to 4 m on city meshes), and the border follows triangle edges: it is not a plane.
 - **Metashape overlaps in some exports only**, with triangles of its own on each side, as RealityCapture does. Its

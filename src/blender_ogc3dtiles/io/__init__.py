@@ -2489,7 +2489,6 @@ def _cut_middles(key, arrays=None, corners: bool = False):
 def tile_cut_plan(shown: dict, force: bool = False) -> int:
     """``shown``: {tile key: object name} of the mesh tiles on screen. Works out their cuts again when the
     tiles shown or the boxes known have changed, and lists the tiles whose mesh has other cuts than it should."""
-    import numpy as np
     from ..tileset.tile_cut import REGISTRY, SAME
     seen = (REGISTRY.version, SAME.version, len(SAME.kind), len(shown), hash(frozenset(shown)))
     if not force and not _cut_replan[0] and seen == _cut_seen[0]:

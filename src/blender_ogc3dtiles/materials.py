@@ -1730,7 +1730,7 @@ def normals_report_lines() -> list:
     if r["flat"]:
         first += f", {r['flat']:,} flat"
     joined = 100.0 * r["joined"] / r["verts"] if r["verts"] else 0.0
-    turned = r["turned"] + r["lone"] + r["against"]
+    turned = r["turned"] + r["lone"] + r["against"] + r.get("folds", 0)
     share = 100.0 * turned / r["faces"] if r["faces"] else 0.0
     second = f"{joined:.0f} % of vertices joined, {turned:,} faces turned"
     if turned:

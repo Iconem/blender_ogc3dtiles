@@ -1566,6 +1566,70 @@ def _wind(payload, turned) -> None:
         payload["overlay_uvs"] = {tid: swap(uv) for tid, uv in payload["overlay_uvs"].items()}
 
 
+FOLD_AGAINST = -0.5         # a folded triangle is turned when its normal is this far against each of its neighbours'
+
+
+def _turn_folds(payload, passes: int = 3) -> int:
+    """Triangles folded over: wound like their neighbours, but lying upside down on the surface, so that their
+    normal points against the normal of every triangle they share an edge with (vertices joined by position, at
+    least two such neighbours). A simplification that moves a vertex past the opposite edge leaves them, and so
+    does photogrammetry on a noisy wall. ``_turn_back`` does not see them (their winding agrees with their
+    neighbours'), nor ``_wound_against_normals`` when the tile's normals were worked out after the fold. Cycles
+    takes them for back faces, flips their normal into the wall and shades them dark; EEVEE hides it.
+
+    A real fold or edge always has neighbours on both sides that agree with it, so a triangle against all of its
+    neighbours is taken for a mistake and wound the other way. Two such triangles side by side: one at a time.
+    The two sides of a two-sided sheet (the same three vertices, wound both ways) are not neighbours here.
+    Returns how many were turned. (Andrea's patch on 0.6.23, 21 December 2026.)"""
+    F = np.asarray(payload["faces"])
+    V = payload["verts"]
+    if len(F) < 4 or len(V) >= 1 << 31:
+        return 0
+    _u, where = np.unique(_row_hash([V]), return_inverse=True)       # joined by position only
+    W = where.reshape(-1).astype(np.int64)[F.astype(np.int64)]
+    a, b = W, np.roll(W, -1, axis=1)
+    key = (np.minimum(a, b) << 32 | np.maximum(a, b)).ravel()
+    order = np.argsort(key)
+    ks = key[order]
+    start = np.flatnonzero(np.concatenate(([True], ks[1:] != ks[:-1])))
+    two = start[np.diff(np.append(start, len(ks))) == 2]               # edges between exactly two triangles
+    if not len(two):
+        return 0
+    f1, f2 = order[two] // 3, order[two + 1] // 3
+    S = np.sort(W, axis=1)
+    keep = (f1 != f2) & (S[f1] != S[f2]).any(axis=1)                   # not the back of the same triangle
+    f1, f2 = f1[keep], f2[keep]
+    if not len(f1):
+        return 0
+    P = np.take(np.asarray(V, dtype=np.float64), F, axis=0)
+    e1, e2 = P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]
+    fn = np.empty_like(e1)                                             # the cross product, term by term
+    fn[:, 0] = e1[:, 1] * e2[:, 2] - e1[:, 2] * e2[:, 1]
+    fn[:, 1] = e1[:, 2] * e2[:, 0] - e1[:, 0] * e2[:, 2]
+    fn[:, 2] = e1[:, 0] * e2[:, 1] - e1[:, 1] * e2[:, 0]
+    ln = np.sqrt(fn[:, 0] ** 2 + fn[:, 1] ** 2 + fn[:, 2] ** 2)
+    fn /= np.maximum(ln, 1e-30)[:, None]
+    cos = np.einsum("ij,ij->i", fn[f1], fn[f2])
+    if not (cos < FOLD_AGAINST).any():
+        return 0
+    nb = np.bincount(f1, minlength=len(F)) + np.bincount(f2, minlength=len(F))
+    sign = np.ones(len(F))
+    turned = np.zeros(len(F), dtype=bool)
+    for _ in range(passes):
+        against = sign[f1] * sign[f2] * cos < FOLD_AGAINST
+        bad = np.bincount(f1[against], minlength=len(F)) + np.bincount(f2[against], minlength=len(F))
+        worst = (nb >= 2) & (bad == nb) & (ln > 0)
+        worst[np.maximum(f1, f2)[worst[f1] & worst[f2] & against]] = False
+        if not worst.any():
+            break
+        turned ^= worst
+        sign[worst] *= -1.0
+    n = int(turned.sum())
+    if n:
+        _wind(payload, turned)
+    return n
+
+
 LONE_AGAINST = -0.5         # a lone triangle is turned when its normal is this far against the surface around it
 
 
@@ -1640,7 +1704,7 @@ def _wound_against_normals(payload) -> int:
 # What the steps above did to the mesh tiles loaded since Start (or since the last change of Normals), for the line
 # under Normals in Nodes: Material. Written by the load threads.
 NORMALS_REPORT = {"tiles": 0, "own": 0, "flat": 0, "verts": 0, "joined": 0, "faces": 0, "turned": 0, "lone": 0,
-                  "against": 0}
+                  "against": 0, "folds": 0}
 _report_lock = threading.Lock()
 
 
@@ -1664,18 +1728,21 @@ def _smooth_ready(payload) -> None:
         return
     n_v, n_f = len(payload["verts"]), len(F)
     if payload.get("normals") is not None:
-        _report(tiles=1, own=1, verts=n_v, faces=n_f, against=_wound_against_normals(payload))
+        against = _wound_against_normals(payload)
+        _report(tiles=1, own=1, verts=n_v, faces=n_f, against=against, folds=_turn_folds(payload))
         return
     if payload.get("shade_flat") or payload.get("vertex_part") is not None:
-        _report(tiles=1, flat=1, verts=n_v, faces=n_f)
+        _report(tiles=1, flat=1, verts=n_v, faces=n_f, folds=_turn_folds(payload))
         return
     _join_seams(payload)
     _drop_degenerate(payload)
-    turned = lone = 0
+    turned = lone = folds = 0
     if len(payload["faces"]):
         turned = _turn_back(payload)
         lone = _turn_lone(payload)
-    _report(tiles=1, verts=n_v, joined=n_v - len(payload["verts"]), faces=n_f, turned=turned, lone=lone)
+        folds = _turn_folds(payload)
+    _report(tiles=1, verts=n_v, joined=n_v - len(payload["verts"]), faces=n_f, turned=turned, lone=lone,
+            folds=folds)
 
 
 def _against_own_side(V, F, fn, sharp, corner_edge) -> None:

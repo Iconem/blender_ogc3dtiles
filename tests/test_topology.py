@@ -163,3 +163,38 @@ def test_sharp_angle_follows_the_setting(monkeypatch):
         monkeypatch.setattr(nm, "SKIRT_SHARP_DEG", deg)
         counts.append(int(nm.finalize_payload(_payload(1.0))["sharp_edge"].sum()))
     assert counts[0] >= counts[1] >= counts[2] == 0 and counts[0] > 0
+
+
+def _grid(n=6):
+    x, y = np.meshgrid(np.arange(n + 1.0), np.arange(n + 1.0))
+    V = np.stack([x.ravel(), y.ravel(), 0.05 * np.sin(x.ravel())], 1).astype(np.float32)
+    i = (np.arange(n)[:, None] * (n + 1) + np.arange(n)[None, :]).ravel()
+    F = np.concatenate([np.stack([i, i + 1, i + n + 2], 1), np.stack([i, i + n + 2, i + n + 1], 1)]).astype(np.intc)
+    return V, F
+
+
+def test_folded_triangles_are_turned_back():
+    V, F = _grid()
+    up = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]])[:, 2] > 0
+    assert up.all()
+    G = F.copy()
+    folds = (8, 20, 21, 52)                                  # none of them shares an edge with another
+    for f in folds:
+        G[f] = G[f][[0, 2, 1]]
+    # vertices not shared (a tile with normals, or a textured one): joined by position
+    p = {"verts": V[G.ravel()].copy(), "faces": np.arange(G.size, dtype=np.intc).reshape(-1, 3)}
+    assert nm._turn_folds(p) == len(folds)
+    P = p["verts"][p["faces"]]
+    assert (np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0])[:, 2] > 0).all()
+    assert nm._turn_folds(p) == 0                            # nothing left to turn
+    # a real fold (a roof ridge at 150 degrees) has neighbours on its own side: left alone
+    R = V.copy()
+    R[:, 2] = -np.abs(R[:, 0] - 3.0) * 3.7
+    assert nm._turn_folds({"verts": R, "faces": F.copy()}) == 0
+
+
+def test_two_sided_sheet_is_not_a_fold():
+    V, F = _grid(3)
+    both = np.concatenate([F, F[:, [0, 2, 1]]])              # each triangle and its back
+    p = {"verts": V, "faces": both.copy()}
+    assert nm._turn_folds(p) == 0 and (p["faces"] == both).all()

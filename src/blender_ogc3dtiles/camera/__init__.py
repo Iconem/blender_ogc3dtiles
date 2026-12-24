@@ -301,6 +301,23 @@ CUBE_FACES = (
 _FACE_HALF_DIAGONAL = math.atan(math.sqrt(2.0))   # 54.7 deg: face centre to corner
 
 
+def _faces_seen(u0, u1, v0, v1, steps=48):
+    """The CUBE_FACES a central cylindrical camera sees: directions sampled over its range (angle u around the
+    vertical axis, v the tangent of the height angle), each counted for the face of its largest axis. The range is
+    also sampled mirrored (-u), so the side the angle turns to does not matter."""
+    seen = set()
+    for i in range(steps + 1):
+        u = u0 + (u1 - u0) * i / steps
+        for su in (u, -u):
+            x, z = math.sin(su), -math.cos(su)
+            for j in range(steps + 1):
+                d = (x, v0 + (v1 - v0) * j / steps, z)
+                ax = max(range(3), key=lambda k: abs(d[k]))
+                seen.add((ax, d[ax] > 0))
+    index = {(2, False): 0, (2, True): 1, (0, True): 2, (0, False): 3, (1, True): 4, (1, False): 5}
+    return [CUBE_FACES[index[s]] for s in sorted(seen, key=lambda s: index[s])]
+
+
 def panorama_faces(cam_data, width_px, height_px):
     """(face_px, [(direction, up)]) of the 90 degree cube faces that cover a
     panoramic camera, in camera space. Each face gets the panorama's angular
@@ -317,8 +334,20 @@ def panorama_faces(cam_data, width_px, height_px):
         lat = float(cam_data.latitude_max) - float(cam_data.latitude_min)
         px_per_rad = max(w / max(lon, 1e-3), h / max(lat, 1e-3))
     elif ptype == "CENTRAL_CYLINDRICAL":
-        lon = float(cam_data.longitude_max) - float(cam_data.longitude_min)
-        px_per_rad = w / max(lon, 1e-3)
+        # its own range (Blender 4.3+), not the equirectangular longitudes, which it does not use: with those
+        # (360 degrees by default) a 130 degree cylinder got tiles 2.8 times too coarse. (Andrea's patch on
+        # 0.6.23, 21 December 2026.) Cycles divides the heights by the radius: v is then the tangent of the
+        # height angle, so at the horizon one radian of height is h / (v1 - v0) pixels.
+        u0 = float(getattr(cam_data, "central_cylindrical_range_u_min", cam_data.longitude_min))
+        u1 = float(getattr(cam_data, "central_cylindrical_range_u_max", cam_data.longitude_max))
+        radius = max(float(getattr(cam_data, "central_cylindrical_radius", 1.0)), 1e-6)
+        v0 = float(getattr(cam_data, "central_cylindrical_range_v_min", -1.0)) / radius
+        v1 = float(getattr(cam_data, "central_cylindrical_range_v_max", 1.0)) / radius
+        px_per_rad = max(w / max(abs(u1 - u0), 1e-3), h / max(abs(v1 - v0), 1e-3))
+        # only the cube faces the cylinder sees: a 180 x 40 degree band needs front, left and right, not the
+        # back, top and bottom faces (each a full face of tiles at the render's detail)
+        face_px = max(int(round(px_per_rad * math.pi / 2.0)), 1)
+        return face_px, _faces_seen(u0, u1, v0, v1)
     elif ptype in ("FISHEYE_EQUIDISTANT", "FISHEYE_EQUISOLID"):
         span = float(cam_data.fisheye_fov)
         px_per_rad = min(w, h) / max(span, 1e-3)

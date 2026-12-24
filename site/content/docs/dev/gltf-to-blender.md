@@ -281,7 +281,10 @@ and is known by its file names: it is Esri's ArcGIS Reality, as shown below the 
   account on ArcGIS Online: it publishes "Zürich - mesh (3D tiles)", described as "created with ArcGIS Reality", and
   that tileset has the same root layout (`L11/DA/..._lv11_0.json`), the same `..._lvN_group_i_j.b3dm` names and
   the same glTF inside (same key order, unlit material, same node matrix) as München's (checked 2026-12-24).
-  Which product wrote each city (Reality Studio, Reality for ArcGIS Pro, SURE) and its version are not known.
+  That its engine is SURE is written in Esri's own files: 87 of the Gaussian splat layers ArcGIS Reality publishes
+  as 3D Tiles carry `"generator": "SURE 2026.1.4"` (or another version, or `Reality Engine 2025.5.7`) in their
+  tileset's `asset.extras`. The meshes carry no such field, so which product wrote each city (Reality Studio,
+  Reality for ArcGIS Pro, SURE) and its version are not known.
 - **In that family a tile holds the very same triangles as its neighbour** along the border, about three edges
   deep (1 to 4 m on city meshes), and the border follows triangle edges: it is not a plane.
 - **Metashape overlaps in some exports only**, with triangles of its own on each side, as RealityCapture does. Its

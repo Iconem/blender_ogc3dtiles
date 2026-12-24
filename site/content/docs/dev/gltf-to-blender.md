@@ -321,19 +321,38 @@ m² a pair at the two deepest levels, far more higher up), and pairs whose overl
 Since 0.6.24 the add-on drops from one tile the triangles its neighbour also holds instead (`Same`,
 `same_faces` in `tileset/tile_cut.py`):
 
-- Triangles are matched by their middles in ECEF, within 1 % of an edge, in eight grids half a cell apart so
-  that rounding never separates two that match.
+- Triangles are matched by their middles in ECEF, within 1 % of an edge. Since 0.6.25 the middles of a tile are
+  sorted along x once, and each triangle of the other tile looks at its window of that order (`Middles`,
+  `same_middles`); 0.6.24 hashed them in eight grids half a cell apart.
 - Of two tiles shown, the first by its key keeps the shared triangles. Neighbours are found by the bounds of
   their meshes, so no bounding box is needed.
 - Which method a tileset gets is measured on its first pairs: a sample of one tile's triangles is tested against
   the other's surface, and of those on it, the share that are the neighbour's own decides (90 % or more: drop;
   less: planes). München: 78 of 79 and 98 of 99. A RealityCapture scan: 65 of 214, so it keeps the plane cut.
 - On München in X-ray, two views of 49 and 317 tiles: stripes on 13 to 14 % of the pixels as loaded, none after,
-  no black pixel added. 19 ms a tile in the median.
-- Between two levels of detail the triangles differ and nothing is dropped.
+  no black pixel added.
+- Cost on München seen at 62° (498 tiles: 299, 192 and 7 of three levels): 9.1 ms a tile in the median (3.4 to
+  28.0 for the tenth and ninetieth percentiles) since 0.6.25, 35 to 37 ms before. Most of the old cost was
+  reading each neighbour's mesh again: 82 % of those reads missed a cache of 96 tiles, now 400.
 
-Limits: siblings of one level, a handful of tiles per tileset; 8 tilesets of the ArcGIS Reality family show no overlap at
-the level reached, not looked into; the scripts and results are kept outside the repository.
+**Two levels of detail side by side** (since 0.6.25, `Cover` and `covered_parts`). Between two levels the
+triangles differ, so none match, and 0.6.24 dropped nothing there. On the same view, 80 pairs of tiles of two
+levels shared 3,472 m², 46 of them more than 1 m², while pairs of one level shared next to nothing.
+
+- The level of a tile is told by its geometric error. A coarser tile gets the list of the finer tiles beside it,
+  once the same-triangle method has been found for the tileset.
+- Each triangle of the coarser tile is tested against the finer tiles' triangles: its middle and points towards
+  its corners are projected on them, within half a metre. A triangle wholly covered is dropped.
+- Whole triangles are not enough: roofs and streets have triangles metres long, and only 12 to 19 % of the
+  doubled area went that way. A triangle covered in part is split in four, twice, and each of the sixteen parts
+  is tested. That removes 71 % measured outside Blender (52 % with four parts; 84 % with sixty-four, for twice
+  the time), and 60 % in Blender: 1,381 m² left.
+- It costs 16 ms a finer tile to prepare and 89 ms a coarser tile, so it waits until the view has been still for
+  one second (`CUT_LEVELS_S`), or for a render.
+
+Limits: siblings of one level, a handful of tiles per tileset; a band a quarter of a triangle wide can remain
+where two levels meet; 9 pairs of one level of 80 still share more than 1 m² on that view (78 m² at most), not
+looked into; the scripts and results are kept outside the repository.
 
 ### What is joined, and what a file's vertex count says
 

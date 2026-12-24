@@ -166,8 +166,10 @@ It is useful in X-ray only: an opaque render looks the same with or without it.
 - The add-on picks the method for each tileset, on its first pairs of neighbours: where nearly all the doubled
   triangles are the neighbour's own (90 % or more), they are dropped; otherwise tiles are cut at planes. The
   console says which ([what was measured](/dev/gltf-to-blender#other-tilers-that-overlap-their-tiles)).
-- Triangles are only dropped between tiles of the same level of detail: where two levels meet they differ, and
-  a stripe can remain there.
+- Where two levels of detail meet on such a city mesh, the triangles differ. The coarser tile then loses what
+  the finer tiles beside it cover; its triangles that are covered in part are split in sixteen first, so a
+  band a quarter of a triangle wide can remain (since 0.6.25). This costs about 0.1 s a coarse tile: it is done
+  once the view has been still for a second, and before a render.
 
 On a RealityCapture scan (eleven views from 0.35 to 12 m around two places, 3 to 76 tiles of 8,000 triangles
 each): the stripes covered up to 7 % of the pixels and are gone in every view, and no black pixel is left along the cuts

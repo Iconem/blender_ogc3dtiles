@@ -208,6 +208,14 @@ def _on_backface_mode(self, context):
         print(f"[3DTiles] backface mode: {e}")
 
 
+def _gpu_points(self, context):
+    try:
+        from .. import gpu_points
+        gpu_points.on_toggle(self, context)
+    except Exception as e:                        # noqa: BLE001
+        print(f"[3DTiles] GPU points: {e}")
+
+
 def _texel(name, self, context):
     try:
         from .. import texel_view
@@ -1535,6 +1543,13 @@ class TilesSceneProps(PropertyGroup):
                     "the region itself); follows Alt+B on / off while enabled",
         default=True, update=_on_clip_materials,
     )
+    # Labs: GPU Points (gpu_points.py)
+    gpu_points: BoolProperty(
+        name="Draw Points on the GPU",
+        description="Point cloud tiles drawn by the add-on's own GPU calls in this file's viewports, instead of "
+                    "their Points modifier: sizes follow Point radius, per point. Viewport only (not the Cycles "
+                    "viewport): no materials, no clip boxes, and renders use the tiles as before",
+        default=False, update=lambda self, context: _gpu_points(self, context))
     # Labs: Texel Resolution (texel_view.py)
     texel_ramp: EnumProperty(
         name="Colour Ramp",

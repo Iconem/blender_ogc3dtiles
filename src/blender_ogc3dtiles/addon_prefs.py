@@ -219,6 +219,12 @@ class OGC3DTilesPreferences(AddonPreferences):
         description="In the sidebar's Labs tab: meshes coloured by the size of one texture pixel on their "
                     "surface, on a log scale from 0.1 mm to 1 km, through Geometry Nodes",
         default=False)
+    beta_gpu_points: BoolProperty(
+        name="GPU points (viewport)",
+        description="In the sidebar's Labs tab: point cloud tiles drawn by the add-on's own GPU calls in the "
+                    "viewport, without Geometry Nodes: a first trial, for far more points on screen. Renders "
+                    "still use the tiles",
+        default=False)
     beta_terrain_blend: BoolProperty(
         name="Terrain blending",
         description="A 'Terrain blending' box on globe, terrain, Google and Bing entries: the "
@@ -379,6 +385,7 @@ class OGC3DTilesPreferences(AddonPreferences):
         col.prop(self, "beta_scatter")
         col.prop(self, "beta_photo_cameras")
         col.prop(self, "beta_texel_resolution")
+        col.prop(self, "beta_gpu_points")
         col.prop(self, "beta_phases")
         sub = col.row()
         sub.active = self.beta_phases

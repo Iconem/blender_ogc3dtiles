@@ -22,7 +22,7 @@ closes, move it to [Merged or closed](#merged-or-closed) and drop the workaround
 Needs the docs name as upstream work, with no issue or pull request of their own yet.
 
 <details open>
-<summary>6 requests</summary>
+<summary>7 requests</summary>
 
 | Request | To | Status | Our workaround |
 |---|---|---|---|
@@ -31,6 +31,7 @@ Needs the docs name as upstream work, with no issue or pull request of their own
 | **`AssetRequest.response` does not keep its request alive**: `future.wait().response` on a temporary request reads freed memory, a segmentation fault on Linux | calebbuffa/cesium-native-python: part of the v0.67 pull request | Fixed with a test on [`pr/bump-v0.67`](https://github.com/jo-chemla/cesium-native-python/tree/pr/bump-v0.67) since 2026-12-17. Not in [#10](https://github.com/calebbuffa/cesium-native-python/pull/10) | The add-on keeps the request in a variable |
 | **Subtree JSON: `data:` buffers go to the asset accessor**: `SubtreeFileReader::loadJson` resolves every buffer `uri` against the subtree's address and requests it, a `data:` URI included, which curl refuses. `GltfReader` decodes them itself. Still so in v0.67.0 | CesiumGS/cesium-native, a new issue | [Drafted](#subtree-json-data-buffers-are-requested-through-the-asset-accessor) on 2026-12-13, not posted | The add-on answers `data:` requests itself (`asset_fixes.decode_data_uri`) |
 | **Subtree JSON: `contentAvailability` as one object is read as "no content"**: the form of the `3DTILES_implicit_tiling` extension, which CesiumJS wraps into an array. With it, GeoTOP Delft loads no tile, in v0.59 and in v0.67 (tried 2026-12-13) | CesiumGS/cesium-native, a new issue | [Drafted](#subtree-json-contentavailability-as-one-object-is-read-as-no-content) on 2026-12-13, not posted | The add-on wraps the object into an array (`asset_fixes.complete_subtree_json`) |
+| **Mesh leaves without per-triangle feature ids**: `mesh_to_tileset` writes `source_triangle` as a per-vertex `_FEATURE_ID`, so a leaf has three vertices per triangle and no shared vertex. An option to leave it out would write indexed leaves, a third of the vertices (rusty-tiles 0.4.2) | BenDyson-Arch/rusty-tiles, a new issue | [Drafted](#rusty-tiles-mesh-leaves-without-per-triangle-feature-ids) on 2026-12-19, not posted | The add-on joins vertices by position at load: 76 % of a leaf's vertices merged |
 | **A tile with `contents` loads nothing**: `TilesetJsonLoader` reads `content` only, so a 3D Tiles 1.1 tile with several contents is empty. CesiumJS's `MultipleContents` sample shows no tile, in v0.59 and in v0.67 (tried 2026-12-13) | CesiumGS/cesium-native, a new issue | [Drafted](#a-tile-with-contents-loads-nothing) on 2026-12-13, not posted | None |
 
 </details>
@@ -205,6 +206,40 @@ Title: **A composite's `RTC_CENTER` moves its other inner tiles**
 
 Blender's [AI Contributions Policy](https://developer.blender.org/docs/handbook/contributing/ai_contributions/) covers bug reports: the reporter writes the description in their own words, understands and has checked everything in it, and clearly marks any text or script passed along from a tool. Maintainers may close a report they suspect does not follow it. So the two drafts below are material to rewrite by hand, not text to paste, and the scripts are to be marked as written with Claude. Neither goes as a comment on #121019, which is a task for the module's own planning: each is filed as its own report that mentions it. Read 2026-12-11. **Postponed on 2026-12-11** until Jonathan has rewritten both in his own words.
 
+### rusty-tiles: mesh leaves without per-triangle feature ids
+
+<details open>
+<summary>Draft</summary>
+
+A new issue on [BenDyson-Arch/rusty-tiles](https://github.com/BenDyson-Arch/rusty-tiles/issues/new). Measured on a
+tileset written by `mesh_to_tileset` of rusty-tiles 0.4.2 (85 tiles, 351,000 triangles).
+
+Title: **Option to write mesh leaves without per-triangle feature ids**
+
+````md
+**Context**
+
+- [blender_ogc3dtiles](https://github.com/Iconem/blender_ogc3dtiles) streams 3D Tiles into Blender. We tried it on a tileset written by `mesh_to_tileset` (rusty-tiles 0.4.2).
+- The leaves have three vertices per triangle: `source_triangle` is a per-vertex `_FEATURE_ID`, so two triangles never share a vertex.
+
+**Effect**
+
+- No vertex is shared inside a tile, so a client that wants smooth normals or a connected mesh has to join vertices by position at load. We do: 76 % of the leaf vertices are merged.
+- Payloads carry about three times the vertices an indexed mesh would.
+
+**Request**
+
+- An option, such as `provenance="none"` or `source_triangle=False`, that writes indexed leaves without the feature id. The default stays as it is.
+
+**What already works well**
+
+- Neighbours of the same depth share their border vertices exactly, so normals can be joined across tile borders without any tolerance.
+
+*Drafted with the help of Claude.*
+````
+
+</details>
+
 ### Depsgraph update after editing one mesh scales with the number of objects (eye-hidden ones included)
 
 <details open>
@@ -360,7 +395,7 @@ I'll close it, with thanks for the work that went into it!
 ## Still open, opened by us
 
 <details open>
-<summary>28 requests</summary>
+<summary>29 requests</summary>
 
 | Request | To | Status |
 |---|---|---|
@@ -369,6 +404,7 @@ I'll close it, with thanks for the work that went into it!
 | A first release and a PyPI package, so that the add-on installs the wheel from upstream and not from our fork; design choices on the parked items (Python's lock in the load-thread callback, the SQLite cache shared by two processes, geometric error on `TileLoadResult`, cache options, properties against methods). Opened to ask for Python 3.13 wheels, it became the thread of the Blender integration's feedback | [calebbuffa/cesium-native-python#2](https://github.com/calebbuffa/cesium-native-python/issues/2), issue | Opened 2026-06-08. Four pull requests merged from it; [The batch update of 2026-12-10](https://github.com/calebbuffa/cesium-native-python/issues/2#issuecomment-7597759303) was answered the same day: one pull request, the bump may go to v0.67, and a question on the import name (`cesna` instead of `cesium`). We were made collaborators |
 | Bump the vendored cesium-native from v0.59 to v0.66, in two steps. It brings the memory-safety fixes of the Draco and meshopt decoders, tiles with several contents, `VEC3` metadata columns and the view states a panorama would use ([what to recheck after the bump](/dev/cesium-native#after-the-bump-what-was-rechecked-in-the-add-on)) | [calebbuffa/cesium-native-python#8](https://github.com/calebbuffa/cesium-native-python/issues/8), issue | Opened 2026-11-11. Answered on 2026-12-10, here and on issue 2: go ahead, straight to the latest version. Ported to v0.67 on the fork branch [`pr/bump-v0.67`](https://github.com/jo-chemla/cesium-native-python/tree/pr/bump-v0.67) on 2026-12-13, [its pull request is drafted](#pull-request-to-cesium-native-python-cesium-native-v067), not opened |
 | Cut tile geometry by a box or a polygon with a clipping `GltfModifier`, and leave out the tiles of a box with a tile excluder in C++. The add-on clips in its materials and tests boxes from Python ([Clipping](/features/clipping)) | [CesiumGS/cesium-native#1486](https://github.com/CesiumGS/cesium-native/issues/1486), issue | Opened 2026-11-02. Cesium agreed it belongs in cesium-native; [our reply of 2026-11-10](https://github.com/CesiumGS/cesium-native/issues/1486#issuecomment-6769509999) lists cuts that need no mesh boolean library; [numbers for the box excluder](https://github.com/CesiumGS/cesium-native/issues/1486#issuecomment-7593228774) added on 2026-12-10 |
+| Clip planes on a tile's content, set per tile and changed as neighbours come and go, for tilesets whose tiles overlap (RealityCapture, Metashape, Obj2Tiles `--overlap`): the general form of the box and polygon cut of #1486. The add-on cuts in numpy at load ([Cut Overlapping Tiles](/features/meshes#cut-overlapping-tiles)) | [CesiumGS/cesium-native#1527](https://github.com/CesiumGS/cesium-native/issues/1527), issue | Opened 2026-12-23, with [a line on #1486](https://github.com/CesiumGS/cesium-native/issues/1486#issuecomment-8012031644) that points to it. No answer yet |
 | A `ViewState` that takes an eye position, a culling volume and a function computing each tile's error, for panoramic, fisheye and other cameras that are not a pinhole. The add-on selects for six 90° views of a cube meanwhile ([Non-perspective cameras](/dev/cesium-native#non-perspective-cameras-orthographic-panoramic)) | [CesiumGS/cesium-native#1501](https://github.com/CesiumGS/cesium-native/issues/1501), issue | Opened 2026-11-14. No answer yet |
 | Let an application choose the tile load order: a comparison function, or a choice between a few built-in orders, on `TilesetOptions`. The order is fixed today: a group, then the angle to the view direction times the distance ([Which tiles load, and in which order](/dev/cesium-native#which-tiles-load-and-in-which-order)). The add-on only sets the options around it (`forbid_holes` on, `preload_siblings` off) | [CesiumGS/cesium-native#1524](https://github.com/CesiumGS/cesium-native/issues/1524), issue | Opened 2026-12-11. No answer yet |
 | `CurlAssetAccessor` on `curl_multi`: a few threads for hundreds of requests, the worker threads left to decoding. Today a request holds a worker thread for its whole round trip, so no more requests are in flight than there are cores ([Requests in flight](/dev/cesium-native#requests-in-flight)). Meanwhile: Ben Dyson's accessor, which runs the requests on threads of their own; ported into the add-on, off by default | [CesiumGS/cesium-native#1525](https://github.com/CesiumGS/cesium-native/issues/1525), issue | Opened 2026-12-11. No answer yet |

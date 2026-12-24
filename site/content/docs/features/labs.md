@@ -142,9 +142,10 @@ UV map and a texture, in EEVEE and Cycles, and nothing is baked.
 - The view needs *Material Preview* or *Rendered* shading.
 
 The number is the square root of the face's area over its area in the texture, divided by the texture's size in
-pixels. The texture's size is read from the first image texture of the object's materials: a mesh whose materials
-have textures of different sizes gets the first one's, and you can correct *Texture Width* and *Texture Height* on
-the modifier. Faces without area in the texture are grey.
+pixels. The texture's size is read from the image texture of each face's own material: on a mesh whose materials
+have textures of several sizes, each face is measured with its own (since 0.6.25; the panel then says how many
+sizes). With one size you can correct *Texture Width* and *Texture Height* on the modifier. Faces without area in
+the texture are grey. *Read with OSL* still takes the first texture's size.
 
 **Read with OSL (Cycles)** reads the same number without the modifier: an Open Shading Language script in the material
 measures how far the position and the UVs move from one screen pixel to the next. The material alone is then enough,
@@ -154,6 +155,26 @@ in the render settings. The script takes the texture size of the active object.
 Checked on Blender 5.3: the modifier's numbers are those of a direct calculation to 0.001 %, on triangles and quads
 and on a scaled object. Spheres set one decade apart render the same colours in EEVEE, in Cycles and in Cycles with
 OSL. On 2,657 Google tiles the modifiers took 3 seconds to add (1.1 ms a tile). The panel was opened in a window on one mesh; nobody has worked with it by hand yet.
+
+## GPU Points (beta)
+
+A first trial, since 0.6.25: point cloud tiles drawn by the add-on's own GPU calls in the viewport, as the Point
+Cloud Visualizer add-on does, instead of through their *Points* Geometry Nodes modifier. Turn on *GPU points
+(viewport)* in the add-on preferences, then **Draw Points on the GPU** in the *GPU Points* panel of the Labs tab.
+
+- One GPU batch per tile, built as tiles come (8 ms of a redraw at most), and one draw call each.
+- Point sizes follow *Point radius* (LOD / Streaming), worked out **for each point** in the shader. *Attenuated*:
+  the tile's radius (0.6 × its spacing × *Point scale*) at the point's own distance, kept between *Min* and
+  *Max* pixels, where the modifier takes one distance for the whole view. *Per tile* and *Uniform*: the radius
+  in metres. *Screen pixels*: the same size on screen for every point.
+- It is a view. The tiles stay Blender objects and a render uses them as before; while it is on, their *Points*
+  modifier is off in the viewport only, so Blender neither evaluates nor draws them.
+- Not done: materials and their nodes (metadata colours, X-ray, relight), clip boxes, splats, the Cycles
+  viewport, selection, and *Adaptive size under finer tiles*. Colours go through the Standard view transform.
+- Tried on one point cloud (PLATEAU's Kakegawa castle, 22 tiles, 1,540,231 points): drawing takes 0.3 to 0.5 ms
+  a redraw, and a window redraw 4.1 ms in the median (3.7 to 23.0) against 9.3 ms (7.1 to 21.3) with the
+  modifiers. One run, with the two measured one after the other: an indication, not a benchmark. Not tried
+  yet on a large cloud, which is where it should matter.
 
 ## Phases
 

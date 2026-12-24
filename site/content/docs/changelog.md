@@ -10,6 +10,29 @@ main branch and not in a release zip yet.
 
 Nothing yet.
 
+## 0.6.25 (2026-12-24)
+
+- **Cut Overlapping Tiles where two levels of detail meet**, on city meshes whose neighbours hold the same
+  triangles (Freiburg, München, Zürich...). 0.6.24 dropped triangles between tiles of one level only, and a
+  tilted view mixes levels: on München seen at 62° (498 tiles of three levels), 46 pairs of tiles of two levels
+  still shared more than 1 m², 3,472 m² in all. Now the coarser tile loses what the finer ones beside it cover,
+  and its triangles that are partly covered are split in sixteen first: 1,381 m² left, 60 % less. It costs
+  about 0.1 s a coarse tile, so it runs once the view has been still for a second, and before a render.
+- **The triangle drop is four times faster**: 9 ms a tile in the median (3 to 28) instead of 35 on that view.
+  Triangles are matched along one sorted axis instead of eight hashed grids, and the triangle middles of 400
+  tiles are kept instead of 96.
+- **Folded triangles are turned back on load** (a patch by Andrea): a triangle whose normal points against all
+  its neighbours', as some tilers leave on thin parts, is flipped, with or without normals in the tile. 7 to
+  10 ms a tile of 16,000 triangles, on the load threads. Sheets with two sides are left alone.
+- **Central cylindrical cameras** (a patch by Andrea): tiles are selected for the camera's own range in both
+  directions, at the resolution it needs, and only on the cube faces it sees, instead of all six at the
+  resolution of a full turn.
+- **Texel resolution** on a mesh with textures of several sizes: each face is measured with its own texture's
+  size instead of the first one's.
+- **GPU Points (beta)**, a first trial in Labs: point cloud tiles drawn by the add-on's own GPU calls in the
+  viewport, with a size per point. Turn it on in the add-on preferences
+  ([Labs](/features/labs#gpu-points-beta)).
+
 ## 0.6.24 (2026-12-23)
 
 - **Cut Overlapping Tiles now works on city meshes whose neighbours hold the same triangles** (Freiburg, München,

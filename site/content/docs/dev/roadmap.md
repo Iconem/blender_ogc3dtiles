@@ -61,14 +61,14 @@ What is left of each:
   ([Which tiles load, and in which order](/dev/cesium-native#which-tiles-load-and-in-which-order)), but every tile is
   held to the same error, and there is no hook: neither a priority callback as in 3DTilesRendererJS, nor an error
   per tile. It needs that hook in cesium-native ([asked](/dev/upstream#still-open-opened-by-us)) or in the binding.
-  Not started.
+  Decided on 2026-12-24: wait for a custom priority callback upstream, and build nothing in the add-on meanwhile.
 
 ## Labs
 
 - [x] Texel resolution as a live view: every surface coloured by the size of one texture pixel on it, one colour
   per decade from 0.1 mm to 1 km, with a legend. Geometry Nodes and a material, and an OSL script for Cycles
-  ([Labs](/features/labs#texel-resolution), 0.6.16). Still open: a mesh with several texture sizes takes the first
-  one's; the same number at load as a tile property in [Nodes: Metadata](/features/nodes-metadata).
+  ([Labs](/features/labs#texel-resolution), 0.6.16). A mesh with several texture sizes measures each face with its own (0.6.25).
+  Still open: the same number at load as a tile property in [Nodes: Metadata](/features/nodes-metadata).
 - [x] Normals that agree across tile borders (*Join across Tile Borders* under Normals). 0.6.18: neighbours of the
   same level that share their border vertices, tried on a rusty-tiles 0.4.2 tileset made from a mesh without normals
   (85 tiles, 351,000 triangles): 11,494 border vertices joined, the render changes along the tile borders only
@@ -76,8 +76,10 @@ What is left of each:
   a vertex, as RealityCapture writes them: 84 % of the leaves' border vertices of a scan take the neighbour's normal.
   Still open: borders where two levels of detail meet, and a look by eye over a whole scan under a raking light.
 - [x] City meshes whose neighbours hold the same triangles (Freiburg, München...): one tile drops them, no
-  plane (0.6.24). The add-on measures which method a tileset needs. Still open: stripes where two levels of
-  detail meet, and reading each neighbour's mesh costs most of the 19 ms a tile.
+  plane (0.6.24). The add-on measures which method a tileset needs. Where two levels of detail
+  meet, the coarser tile loses what the finer ones cover, 60 % of the doubled area on a tilted view of München,
+  and the drop costs 9 ms a tile instead of 35 (0.6.25). Still open: the band a quarter of a triangle wide that
+  remains there, and a look in a window by hand.
 - [x] Cut overlapping tiles at the plane between them (*Cut Overlapping Tiles* under Normals, 0.6.20, off by
   default). RealityCapture tiles overlap their neighbours by a band two or three triangles wide, which shows in
   X-ray with *Mesh edges* at 0 as lighter stripes. Each tile is cut at the middle of its overlap with each
@@ -131,7 +133,9 @@ Left to do:
 - [ ] Voxel tiles on the tile pool. No need yet.
 - [ ] Point clouds drawn by the add-on's own GPU calls in the viewport, outside EEVEE and Cycles, as the
   Point Cloud Visualizer add-on does: far more points on screen. Such points exist only in the viewport: no
-  render, no material nodes, no clipping or blending through them. An optional viewport mode, not started.
+  render, no material nodes, no clipping or blending through them. A first trial is in Labs since 0.6.25
+  ([GPU Points](/features/labs#gpu-points-beta)), with a size per point. Still open: a try on a large cloud,
+  clip boxes, metadata colours, *Adaptive size under finer tiles*.
   Measured for any tile drawn this way with Blender's `gpu` module (a batch and a texture per tile, no Blender
   data): 2.8 ms to build instead of 8.7 ms, then 1.5 to 2.7 ms per tile at every redraw from Python, so it
   would only pay off with few, large batches. See [Performance](/dev/performance).

@@ -86,8 +86,8 @@ What is left of each:
   come. The dash of black pixels left in some corners is gone since 0.6.23 (neighbours along a face share one
   plane). Still open: not tried in a window by hand,
   nor on another tileset of this kind. Other tilers overlap too
-  ([17 city meshes of one unnamed tiler, some Metashape exports](/dev/gltf-to-blender#other-tilers-that-overlap-their-tiles)).
-  On the unnamed tiler's meshes the border between two tiles is not a plane: since 0.6.24 tiles drop the
+  ([17 city meshes written by Esri's ArcGIS Reality, some Metashape exports](/dev/gltf-to-blender#other-tilers-that-overlap-their-tiles)).
+  On ArcGIS Reality's meshes the border between two tiles is not a plane: since 0.6.24 tiles drop the
   triangles their neighbour also holds there (item above).
 
 ## Globe Navigation (beta)

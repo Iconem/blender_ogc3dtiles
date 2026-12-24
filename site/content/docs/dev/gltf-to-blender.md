@@ -259,12 +259,12 @@ strip at least one edge wide. The RealityCapture scan above gives a strip 3 to 4
 **Public tilesets.** One tileset per host and provider among the open 3D Tiles that
 [3dtiled](https://docs.3dtiled.iconem.com) lists: 173, of which 99 are meshes (60 are Gaussian splats, 9 point
 clouds, 5 did not answer or have no sibling tiles). 82 meshes have neighbouring pairs to measure. The program is
-read from the glTF `generator` of the tiles, or from the tileset's `asset`; one family names nothing and is known
-by its file names.
+read from the glTF `generator` of the tiles, or from the tileset's `asset`; one family names nothing in its files
+and is known by its file names: it is Esri's ArcGIS Reality, as shown below the table.
 
 | Written by | Measured | Tiles overlap | Strip, in triangle edges (median, range) | Same triangle in both tiles | Bounding volumes of siblings |
 |---|---|---|---|---|---|
-| Unnamed, files `L0/../.._lv0_group_.._2.b3dm` (Freiburg, Koblenz, Salzburg, Nürnberg, Bremen, Lübeck, Stuttgart, München, Zürich, Spain's PNOA) | 25 | 17 | 2.7 (1.2 to 8.5) | 99 % | boxes; axes differ between siblings in 16, shared in 9 |
+| Esri ArcGIS Reality (nFrames SURE), files `L0/../.._lv0_group_.._2.b3dm` (Freiburg, Koblenz, Salzburg, Nürnberg, Bremen, Lübeck, Stuttgart, München, Zürich, Spain's PNOA) | 25 | 17 | 2.7 (1.2 to 8.5) | 99 % | boxes; axes differ between siblings in 16, shared in 9 |
 | Agisoft Metashape | 17 | 4 | 4.7 (1.0 to 12.8) | 45 % | boxes with the parent's axes (16), sphere (1) |
 | Skyline TerraExplorer / PhotoMesh | 8 | 0 | | | regions (5), boxes with the parent's axes (3) |
 | cesiumlab | 4 | 1 | 1.2 | 0 % | boxes with the parent's axes |
@@ -275,13 +275,13 @@ by its file names.
 | No program named, other layouts | 9 | 2 | 8.4 | 97 % | mixed |
 | Others (GeoFox, GISBox, DasLOD, Vricon, X3DM, Geoflow, glTF-Transform) | 8 | 0 | | | mixed |
 
-- **The unnamed family is one tiler.** The root tilesets of Freiburg, Koblenz, Nürnberg and a Spanish city have the
+- **The `lv0_group` family is one tiler, Esri's ArcGIS Reality.** The root tilesets of Freiburg, Koblenz, Nürnberg and a Spanish city have the
   same layout and the same `Lx/XX/x_y_z_lvN_group_i_j.b3dm` names; the tiles have an unlit material and no
-  `generator`. It is Esri's ArcGIS Reality (the former nFrames SURE engine): the Esri 3D team's own demo
-  account on ArcGIS Online publishes "Zürich - mesh (3D tiles)", described as "created with ArcGIS Reality", and
+  `generator`. The name (ArcGIS Reality, the former nFrames SURE engine) comes from the Esri 3D team's own demo
+  account on ArcGIS Online: it publishes "Zürich - mesh (3D tiles)", described as "created with ArcGIS Reality", and
   that tileset has the same root layout (`L11/DA/..._lv11_0.json`), the same `..._lvN_group_i_j.b3dm` names and
   the same glTF inside (same key order, unlit material, same node matrix) as München's (checked 2026-12-24).
-  The tables below still say "unnamed" for it.
+  Which product wrote each city (Reality Studio, Reality for ArcGIS Pro, SURE) and its version are not known.
 - **In that family a tile holds the very same triangles as its neighbour** along the border, about three edges
   deep (1 to 4 m on city meshes), and the border follows triangle edges: it is not a plane.
 - **Metashape overlaps in some exports only**, with triangles of its own on each side, as RealityCapture does. Its
@@ -304,7 +304,7 @@ triangles with 40 blocks, edges of 1.2 m) and read in source:
 So among open-source tilers only Obj2Tiles can overlap, and only when asked (`--overlap`, 0 by default).
 
 **What this means for *Cut Overlapping Tiles*.** A plane between two tiles is right where the tiler split along a
-plane and let triangles stick out: RealityCapture, Metashape, Obj2Tiles with `--overlap`. In the unnamed family the
+plane and let triangles stick out: RealityCapture, Metashape, Obj2Tiles with `--overlap`. In ArcGIS Reality's meshes the
 border is not a plane. The option does run on those of its tilesets whose boxes share their axes (München: 250 of
 343 tiles cut), and it is wrong there: of the 7 to 10 % of pixels the stripes cover in X-ray, part remains, and
 holes open (1,000 to 5,300 black pixels a view of 1.6 million).
@@ -329,7 +329,7 @@ Since 0.6.24 the add-on drops from one tile the triangles its neighbour also hol
   no black pixel added. 19 ms a tile in the median.
 - Between two levels of detail the triangles differ and nothing is dropped.
 
-Limits: siblings of one level, a handful of tiles per tileset; 8 tilesets of the unnamed family show no overlap at
+Limits: siblings of one level, a handful of tiles per tileset; 8 tilesets of the ArcGIS Reality family show no overlap at
 the level reached, not looked into; the scripts and results are kept outside the repository.
 
 ### What is joined, and what a file's vertex count says

@@ -2429,13 +2429,17 @@ CUT_PROP = "ogc3d_cut"      # on a tile object that is cut: the name of the mesh
 CUT_MESH = "OGC3D uncut "   # ... which is named this and the object's name
 CUT_LAPS = None             # a list: seconds each cut took (measurements)
 CUT_PARTS = None            # a dict: seconds in each part of the cuts
-CUT_MID_MAX = 96            # tiles whose triangles' middles are kept (190 KB for 8,000 triangles)
+CUT_MID_MAX = 400           # tiles whose triangles' middles are kept (130 KB for 8,000 triangles): a tile is
+#                             compared with each neighbour; with 96 kept, four reads of five were done again
 _cut_sig = {}               # object name -> (the cuts its mesh has, the neighbours whose triangles it dropped)
 _cut_todo = {}              # object name -> (tile key, (cuts, neighbours)): to cut, or to make whole again
 _cut_replan = [True]
 _cut_seen = [None]
-_cut_mid = collections.OrderedDict()    # object name -> (its whole mesh's triangles' middles in ECEF, their edge)
-_CUT_NONE = ((), ())
+_cut_levels = [False]       # the last plan looked at the finer tiles beside each tile
+_cut_mid = collections.OrderedDict()    # object name -> tile_cut.Middles of its whole mesh, in ECEF
+_CUT_NONE = ((), (), ())
+CUT_COVER_MAX = 24          # finer tiles whose cover is kept (about 2 MB each)
+_cut_cover = collections.OrderedDict()  # object name -> tile_cut.Cover of its whole mesh
 
 
 def _cut_read(o):
@@ -2459,17 +2463,17 @@ def _cut_read(o):
 
 
 def _cut_middles(key, arrays=None, corners: bool = False):
-    """(the middles of the triangles of a tile's whole mesh in ECEF, the size of an edge, their corners when
+    """(the middles of the triangles of a tile's whole mesh in ECEF (tile_cut.Middles), their corners when
     asked), or None. Kept for the last tiles asked: a tile is compared with each of its neighbours."""
     import numpy as np
-    from ..tileset.tile_cut import SAME
+    from ..tileset.tile_cut import SAME, Middles
     t = SAME.tiles.get(key)
     if t is None:
         return None
     got = _cut_mid.get(t.name)
     if got is not None and not corners:
         _cut_mid.move_to_end(t.name)
-        return got[0], got[1], None
+        return got, None
     if arrays is None:
         o = tile_object(t.name)
         arrays = _cut_read(o) if o is not None and o.type == "MESH" and POOL_PROP not in o else None
@@ -2477,24 +2481,27 @@ def _cut_middles(key, arrays=None, corners: bool = False):
             return None
     co, F = arrays[2], arrays[3]
     P = (co.astype(np.float64) @ t.M[:3, :3].T + t.M[:3, 3])[F]     # in float64: ECEF is too far for single floats
-    C = P.mean(axis=1)
-    k = P[:: max(1, len(P) // 2000)]
-    edge = float(np.median(np.sqrt(((k - np.roll(k, 1, axis=1)) ** 2).sum(axis=2))))
-    _cut_mid[t.name] = (C, edge)
-    while len(_cut_mid) > CUT_MID_MAX:
-        _cut_mid.popitem(last=False)
-    return C, edge, (P if corners else None)
+    if got is None:
+        k = P[:: max(1, len(P) // 2000)]
+        edge = float(np.median(np.sqrt(((k - np.roll(k, 1, axis=1)) ** 2).sum(axis=2))))
+        got = _cut_mid[t.name] = Middles((P[:, 0] + P[:, 1] + P[:, 2]) / 3.0, edge)
+        while len(_cut_mid) > CUT_MID_MAX:
+            _cut_mid.popitem(last=False)
+    return got, (P if corners else None)
 
 
-def tile_cut_plan(shown: dict, force: bool = False) -> int:
+def tile_cut_plan(shown: dict, force: bool = False, levels: bool = True) -> int:
     """``shown``: {tile key: object name} of the mesh tiles on screen. Works out their cuts again when the
-    tiles shown or the boxes known have changed, and lists the tiles whose mesh has other cuts than it should."""
+    tiles shown or the boxes known have changed, and lists the tiles whose mesh has other cuts than it should.
+    ``levels`` False (the view is moving): a tile is not cut again for the finer tiles beside it, which costs
+    0.1 s a tile; it keeps what it dropped for them while they are all still there, else it has it back."""
     from ..tileset.tile_cut import REGISTRY, SAME
-    seen = (REGISTRY.version, SAME.version, len(SAME.kind), len(shown), hash(frozenset(shown)))
+    seen = (REGISTRY.version, SAME.version, len(SAME.kind), len(shown), hash(frozenset(shown)), bool(levels))
     if not force and not _cut_replan[0] and seen == _cut_seen[0]:
         return len(_cut_todo)
     _cut_seen[0] = seen
     _cut_replan[0] = False
+    _cut_levels[0] = bool(levels)
     _cut_todo.clear()
     planes = []
     for key in shown:
@@ -2513,7 +2520,11 @@ def tile_cut_plan(shown: dict, force: bool = False) -> int:
     for key, name in shown.items():
         if key not in SAME.tiles:
             continue
-        job = (cuts.get(key, ()), near.get(key, ()))
+        finer = SAME.finer.get(key, ())
+        if not levels and finer:
+            had = _cut_sig.get(name, _CUT_NONE)[2]
+            finer = had if had and set(had) <= set(finer) else ()
+        job = (cuts.get(key, ()), near.get(key, ()), finer)
         if _cut_sig.get(name, _CUT_NONE) != job:
             _cut_todo[name] = (key, job)
     return len(_cut_todo)
@@ -2559,7 +2570,7 @@ def _cut_kind(key, arrays):
         theirs = _cut_middles(other, corners=True)
         if theirs is None:
             continue
-        doubled, same = pair_vote(mine[0], None, theirs[0], theirs[2], mine[1])
+        doubled, same = pair_vote(mine[0].whole(), None, theirs[0].whole(), theirs[1], mine[0].edge)
         kind = SAME.vote(t.group, pair, doubled, same)
         if kind is not None:
             v = SAME.votes[t.group]
@@ -2568,6 +2579,25 @@ def _cut_kind(key, arrays):
                                                   if kind == "same" else "tiles are cut at the plane between them"))
             return kind
     return None
+
+
+def _cut_cover_of(key):
+    """The cover of a finer tile's whole mesh (tile_cut.Cover), kept for the last ones asked."""
+    from ..tileset.tile_cut import SAME, Cover
+    t = SAME.tiles.get(key)
+    if t is None:
+        return None
+    got = _cut_cover.get(t.name)
+    if got is not None:
+        _cut_cover.move_to_end(t.name)
+        return got
+    theirs = _cut_middles(key, corners=True)
+    if theirs is None:
+        return None
+    got = _cut_cover[t.name] = Cover(theirs[1], theirs[0].edge)
+    while len(_cut_cover) > CUT_COVER_MAX:
+        _cut_cover.popitem(last=False)
+    return got
 
 
 def _cut_whole(o) -> bool:
@@ -2603,14 +2633,14 @@ def _cut_tile(name: str, key, job) -> bool:
     (tileset.tile_cut.cut_triangles) and the mesh is written again: Blender's bisect goes through the whole mesh
     for each plane, 3 ms each on a tile of 16,000 triangles."""
     import numpy as np
-    from ..tileset.tile_cut import REGISTRY, SAME, cut_triangles, same_faces
-    cuts, near = job
+    from ..tileset.tile_cut import REGISTRY, SAME, SHARED_MIN, cut_triangles, covered_parts, same_middles
+    cuts, near, finer = job
     o = tile_object(name)
     tile = SAME.tiles.get(key)
     if o is None or o.type != "MESH" or POOL_PROP in o or tile is None or tile.name != name:
         _cut_sig.pop(name, None)
         return False
-    if not cuts and not near:
+    if not cuts and not near and not finer:
         _cut_sig[name] = job
         return _cut_whole(o)
     parts_t = CUT_PARTS
@@ -2638,7 +2668,7 @@ def _cut_tile(name: str, key, job) -> bool:
         _cut_replan[0] = True
         return False
     lap("read")
-    S, drop = co, None
+    S, drop, parts = co, None, None
     if cuts:
         # the vertices in the frame of the boxes' axes. In float64: the frame is Earth's, too far for single floats
         S = co.astype(np.float64) @ box.A.T + box.t
@@ -2646,16 +2676,31 @@ def _cut_tile(name: str, key, job) -> bool:
             REGISTRY.loose(key)                      # a box larger than its tile says nothing of where it ends
             _cut_replan[0] = True
             return False
-    if near:
-        mine = _cut_middles(key, arrays)
+    if near or finer:
+        mine = _cut_middles(key, arrays, corners=bool(finer))
         found = []
         for other in near:
             theirs = _cut_middles(other)
             if theirs is not None:
-                found.append(same_faces(mine[0], theirs[0], mine[1]))
-        drop = np.unique(np.concatenate(found)) if found else None
+                found.append(same_middles(mine[0], theirs[0]))
+                if len(found[-1]) >= SHARED_MIN and tile.group not in SAME.shared:
+                    SAME.shared.add(tile.group)      # its tiles hold the same triangles: levels are looked at too
+                    _cut_replan[0] = True
         lap("same")
-    cut = cut_triangles(S, F, cuts, drop)
+        if finer:
+            covers = [c for c in (_cut_cover_of(other) for other in finer) if c is not None]
+            whole_, split, part_src, part_w = covered_parts(mine[1], covers, mine[0].edge)
+            found.append(whole_)
+            if len(split):
+                parts = (split, part_src, part_w)
+            lap("cover")
+        drop = np.unique(np.concatenate(found)) if found else None
+        if parts is not None and drop is not None and len(drop):
+            gone = np.zeros(n_f, dtype=bool)         # a triangle a same-level neighbour keeps goes whole
+            gone[drop] = True
+            keep = ~gone[part_src]
+            parts = (split[~gone[split]], part_src[keep], part_w[keep])
+    cut = cut_triangles(S, F, cuts, drop, parts)
     lap("cut")
     _cut_sig[name] = job
     if cut is None:                                  # no triangle of it reaches a plane
@@ -2735,6 +2780,7 @@ def tile_cut_off() -> int:
     _cut_sig.clear()
     _cut_todo.clear()
     _cut_mid.clear()
+    _cut_cover.clear()
     _cut_replan[0] = True
     return n
 
@@ -2751,6 +2797,7 @@ def _cut_forget(objects) -> None:
         _cut_sig.pop(o.name, None)
         _cut_todo.pop(o.name, None)
         _cut_mid.pop(o.name, None)
+        _cut_cover.pop(o.name, None)
         if CUT_PROP in o:
             whole = bpy.data.meshes.get(o[CUT_PROP])
             if whole is not None:

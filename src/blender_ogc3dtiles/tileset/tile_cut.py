@@ -19,6 +19,11 @@ triangles the neighbour does not have. ``Same`` handles those: a tile drops the 
 it also holds (``same_faces``), whatever the bounding volumes. Which of the two a tileset gets is measured on its
 first pairs of tiles (``Same.vote``): of the triangles of one that lie on the other's surface (``on_surface``),
 are nearly all the other's own triangles?
+
+In such a tileset two neighbours of different levels of detail overlap as well, and there no triangle is the same.
+The coarser one then drops the triangles that the finer ones shown beside it cover whole (``Cover``,
+``covered_parts``), and is split where they cover a part of a triangle: nothing is opened, and what is left doubled
+is a band a quarter of a triangle wide.
 """
 from __future__ import annotations
 
@@ -304,10 +309,11 @@ def _same_rows(key):
     return first, inv
 
 
-def cut_triangles(X, F, cuts, drop=None):
+def cut_triangles(X, F, cuts, drop=None, parts=None):
     """The triangles ``F`` (m, 3) of the vertices ``X`` (n, 3, float64, in the frame of the boxes' axes) cut by
     ``cuts`` (``Registry.plan``): a triangle whose middle is within a cut's bounds goes when it lies beyond the
-    plane, and is split when the plane crosses it. ``drop``: the triangles that go whole (``same_faces``).
+    plane, and is split when the plane crosses it. ``drop``: the triangles that go whole (``same_faces``). ``parts``: (triangles, of each the
+    parts that stay as weights of its corners), from ``covered_parts``: those triangles are replaced by their parts.
     A ``Cut``, or None when no triangle is touched.
 
     Only the triangles that reach a plane are looked at: the cost is that of finding them."""
@@ -316,7 +322,9 @@ def cut_triangles(X, F, cuts, drop=None):
     m = len(F)
     if drop is not None and not len(drop):
         drop = None
-    if not m or (not cuts and drop is None):
+    if parts is not None and not len(parts[0]):
+        parts = None
+    if not m or (not cuts and drop is None and parts is None):
         return None
     Ft = np.ascontiguousarray(F.T, dtype=np.intp)
     alive = np.ones(m, dtype=bool)
@@ -325,6 +333,10 @@ def cut_triangles(X, F, cuts, drop=None):
     m_src = np.empty(0, dtype=np.int64)
     m_w = np.empty((0, 3, 3))
     m_p = np.empty((0, 3, 3))
+    if parts is not None:
+        alive[parts[0]] = False
+        m_src, m_w = np.asarray(parts[1], dtype=np.int64), np.asarray(parts[2], dtype=np.float64)
+        m_p = np.einsum("qij,qjc->qic", m_w, X[F[m_src]])
     sides = {}
     for c in cuts:
         sides.setdefault((c[0], c[1]), []).append(c)
@@ -414,10 +426,17 @@ VOTE_PAIRS = 10             # ... or this many pairs looked at: then it is cut a
 VOTE_SAME = 0.9             # same triangles, of those on the neighbour's surface: above, the tileset is of this kind
 VOTE_SAMPLE = 300           # triangles of a pair that are tested against the neighbour's surface
 ON_SURFACE = 0.05           # of an edge: a middle this near the neighbour's surface is on it
+SHARED_MIN = 20             # same triangles in a pair of tiles: their tileset is of the kind whose tiles hold them
+LEVEL_TOL = 0.05            # two tiles are of one level when the log2 of their geometric errors is this near
+COVER_CELL = 2.0            # edges of a finer tile's triangles: the cells its triangles are sorted by
+COVER_REACH = 0.5           # of a cell: how far from a triangle a point may be and still be tested against it
+COVER_TOL = 0.5             # of an edge of the coarser tile: a point this near a finer triangle, over it, is covered
+COVER_DEPTH = 2             # times a triangle covered in part is split in four (16 parts: 71 % of the doubled
+#                             surface goes on München for 100 ms a tile; 52 % with 4 parts, 84 % with 64 for 230 ms)
 
 
 class _Mesh:
-    __slots__ = ("name", "M", "group", "lo", "hi")
+    __slots__ = ("name", "M", "group", "lo", "hi", "detail")
 
 
 class Same:
@@ -429,6 +448,8 @@ class Same:
         self.kind: dict = {}                         # group -> "plane" or "same", once decided
         self.votes: dict = {}                        # group -> [pairs looked at, on the surface, same triangles]
         self.seen: set = set()                       # pairs looked at
+        self.shared: set = set()                     # groups in which two tiles were found to hold the same triangles
+        self.finer: dict = {}                        # tile key -> the finer tiles shown beside it (the last plan)
         self.version = 0
 
     def clear(self) -> None:
@@ -436,11 +457,14 @@ class Same:
         self.kind.clear()
         self.votes.clear()
         self.seen.clear()
+        self.shared.clear()
+        self.finer = {}
         self.version += 1
 
-    def add(self, key, name: str, M, group) -> None:
+    def add(self, key, name: str, M, group, detail=None) -> None:
+        """``detail``: the log2 of the tile's geometric error, or None: what tells two levels apart."""
         t = _Mesh()
-        t.name, t.group, t.lo, t.hi = name, group, None, None
+        t.name, t.group, t.lo, t.hi, t.detail = name, group, None, None, detail
         t.M = np.asarray(M, dtype=np.float64).reshape(4, 4)
         self.tiles[key] = t
         self.version += 1
@@ -478,8 +502,13 @@ class Same:
     def plan(self, shown, planes=()) -> dict:
         """{key: neighbours} for the keys of ``shown`` (not those of ``planes``, which are cut at planes): the
         tiles shown whose bounds meet the tile's and that keep the triangles the two have in common. Of two
-        tiles handled here the first by its key keeps them; a tile cut at planes keeps all it has of them."""
+        tiles handled here the first by its key keeps them; a tile cut at planes keeps all it has of them.
+
+        Two tiles of different levels have no triangle in common. In a tileset whose tiles do hold the same
+        triangles (``shared``, or the kind "same"), the coarser of the two is given the finer one in
+        ``self.finer`` instead: it drops what the finer tiles cover (``covered_parts``)."""
         planes = set(planes)
+        finer = {}
         keys = [k for k in shown if k in self.tiles and self.tiles[k].lo is not None]
         out = {k: () for k in shown if k in self.tiles and k not in planes}
         by_group = {}
@@ -496,12 +525,20 @@ class Same:
             order = sorted(range(n), key=lambda i: str(ks[i]))
             rank = np.empty(n, dtype=np.int64)
             rank[order] = np.arange(n)
+            group = self.tiles[ks[0]].group
+            levels = group in self.shared or self.kind.get(group) == "same"
             for i, j in zip(*np.nonzero(hit)):
                 k, o = ks[i], ks[j]
                 if k in planes:
                     continue
+                dk, do = self.tiles[k].detail, self.tiles[o].detail
+                if o not in planes and dk is not None and do is not None and abs(dk - do) > LEVEL_TOL:
+                    if levels and dk > do:
+                        finer.setdefault(k, []).append(o)
+                    continue
                 if o in planes or rank[j] < rank[i]:
                     out[k] += (o,)
+        self.finer = {k: tuple(sorted(v, key=str)) for k, v in finer.items()}
         return {k: tuple(sorted(v, key=str)) for k, v in out.items()}
 
 
@@ -517,28 +554,74 @@ def _cells(P):
     return h
 
 
+class Middles:
+    """The middles of a tile's triangles, kept to compare the tile with its neighbours: single floats from their
+    mean (4 micrometres at 60 m, where ECEF itself would need doubles), their bounds, the size of an edge, and
+    their order along x once it is asked for."""
+    __slots__ = ("origin", "C", "lo", "hi", "edge", "_order", "_xs")
+
+    def __init__(self, C, edge: float):
+        C = np.asarray(C, dtype=np.float64).reshape(-1, 3)
+        self.edge = float(edge)
+        self._order = self._xs = None
+        if not len(C):
+            self.origin, self.C, self.lo, self.hi = np.zeros(3), np.zeros((0, 3), np.float32), None, None
+            return
+        self.origin = C.mean(axis=0)
+        self.C = (C - self.origin).astype(np.float32)
+        self.lo, self.hi = C.min(axis=0), C.max(axis=0)
+
+    def whole(self):
+        """The middles as they were given, (m, 3), float64."""
+        return self.C.astype(np.float64) + self.origin
+
+    def sorted_x(self):
+        if self._order is None:
+            self._order = np.argsort(self.C[:, 0]).astype(np.int32)
+            self._xs = self.C[self._order, 0].astype(np.float64)
+        return self._order, self._xs
+
+
+def same_middles(A: Middles, B: Middles):
+    """The triangles of A that B also holds: the numbers of those whose middle is at one of B's, within
+    ``SAME_SHARE`` of A's edge along each axis. Only the middles within the bounds the two have in common are
+    looked at, and each against the few of B's that are that near along x (B's middles are sorted once)."""
+    none = np.empty(0, dtype=np.intp)
+    if A.lo is None or B.lo is None:
+        return none
+    q = max(SAME_MIN, SAME_SHARE * A.edge)
+    lo, hi = np.maximum(A.lo, B.lo) - q, np.minimum(A.hi, B.hi) + q
+    if (hi < lo).any():
+        return none
+    c = A.C
+    lo_, hi_ = (lo - A.origin).astype(np.float32), (hi - A.origin).astype(np.float32)
+    ia = np.flatnonzero((c[:, 0] >= lo_[0]) & (c[:, 0] <= hi_[0]) & (c[:, 1] >= lo_[1]) & (c[:, 1] <= hi_[1])
+                        & (c[:, 2] >= lo_[2]) & (c[:, 2] <= hi_[2]))
+    if not len(ia):
+        return none
+    pa = c[ia].astype(np.float64) + (A.origin - B.origin)        # A's middles from B's mean
+    order, xs = B.sorted_x()
+    first = np.searchsorted(xs, pa[:, 0] - q, side="left")
+    last = np.searchsorted(xs, pa[:, 0] + q, side="right")
+    hit = np.zeros(len(ia), dtype=bool)
+    live = np.flatnonzero(last > first)
+    k = 0
+    while len(live):
+        d = np.abs(B.C[order[first[live] + k]] - pa[live])
+        ok = (d[:, 0] <= q) & (d[:, 1] <= q) & (d[:, 2] <= q)
+        hit[live[ok]] = True
+        k += 1
+        live = live[~ok]
+        live = live[first[live] + k < last[live]]
+    return ia[hit]
+
+
 def same_faces(CA, CB, edge: float):
-    """The triangles of A (their middles ``CA``, (m, 3), float64) that B (``CB``) also holds: the numbers of
-    those whose middle is at one of B's, within ``SAME_SHARE`` of ``edge`` (the size of A's triangles). Both in
-    the same frame. Only the middles within the bounds the two have in common are compared."""
+    """``same_middles`` for two arrays of middles ((m, 3), float64, same frame); ``edge``: the size of A's
+    triangles."""
     if not len(CA) or not len(CB):
         return np.empty(0, dtype=np.intp)
-    q = max(SAME_MIN, SAME_SHARE * float(edge)) * 2.0        # a cell: middles half of it apart share one
-    lo = np.maximum(CA.min(axis=0), CB.min(axis=0)) - q
-    hi = np.minimum(CA.max(axis=0), CB.max(axis=0)) + q
-    if (hi < lo).any():
-        return np.empty(0, dtype=np.intp)
-    ia = np.flatnonzero(((CA >= lo) & (CA <= hi)).all(axis=1))
-    ib = np.flatnonzero(((CB >= lo) & (CB <= hi)).all(axis=1))
-    if not len(ia) or not len(ib):
-        return np.empty(0, dtype=np.intp)
-    a, b = (CA[ia] - lo) / q, (CB[ib] - lo) / q
-    hit = np.zeros(len(ia), dtype=bool)
-    # two middles less than half a cell apart are in the same cell of one of eight grids, each half a cell off
-    for n in range(8):
-        off = np.array([n & 1, n >> 1 & 1, n >> 2 & 1]) * 0.5
-        hit |= np.isin(_cells(np.floor(a + off)), _cells(np.floor(b + off)))
-    return ia[hit]
+    return same_middles(Middles(CA, edge), Middles(CB, edge))
 
 
 def on_surface(P, T, tol: float):
@@ -584,3 +667,137 @@ def pair_vote(CA, PA, CB, PB, edge: float):
     same = np.zeros(len(CA), dtype=bool)
     same[same_faces(CA, CB, edge)] = True
     return int(on.sum()), int((on & same[ia]).sum())
+
+
+# ── neighbours of another level of detail ─────────────────────────────────────────────────────────────────────
+_OFFSETS = [np.array([n & 1, n >> 1 & 1, n >> 2 & 1]) * 0.5 for n in range(8)]
+
+
+def _samples(P):
+    """Triangles (q, 3, 3): seven points of each (corners, middles of the edges, middle), (q, 7, 3)."""
+    a, b, c = P[:, 0], P[:, 1], P[:, 2]
+    return np.stack([a, b, c, (a + b) / 2, (b + c) / 2, (c + a) / 2, (a + b + c) / 3], axis=1)
+
+
+class Cover:
+    """A tile's triangles, sorted by the cells they reach (a cell is ``COVER_CELL`` edges of its triangles), so
+    that a point is tested against the few triangles near it only."""
+    __slots__ = ("cell", "lo", "hi", "H", "T", "a", "e1", "e2", "n", "d11", "d12", "d22", "det")
+
+    def __init__(self, P, edge: float):
+        P = np.ascontiguousarray(P, dtype=np.float64)
+        self.cell = cell = max(float(edge), 1e-3) * COVER_CELL
+        self.H = None
+        a, e1, e2 = P[:, 0], P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]
+        nrm = np.cross(e1, e2)
+        ln = np.sqrt((nrm * nrm).sum(axis=1))
+        lo = np.floor((P.min(axis=1) - cell * COVER_REACH) / cell).astype(np.int64)
+        hi = np.floor((P.max(axis=1) + cell * COVER_REACH) / cell).astype(np.int64)
+        span = hi - lo + 1
+        ok = np.flatnonzero((ln > 0) & (span <= 4).all(axis=1))  # (a triangle many cells long covers nothing here)
+        if not len(ok):
+            return
+        lo, span = lo[ok], span[ok]
+        cells, tris = [], []
+        for dx in range(int(span[:, 0].max())):
+            for dy in range(int(span[:, 1].max())):
+                for dz in range(int(span[:, 2].max())):
+                    k = np.flatnonzero((span[:, 0] > dx) & (span[:, 1] > dy) & (span[:, 2] > dz))
+                    if len(k):
+                        cells.append(_cells(lo[k] + np.array([dx, dy, dz])))
+                        tris.append(k)
+        H, T = np.concatenate(cells), np.concatenate(tris)
+        order = np.argsort(H, kind="stable")
+        self.H, self.T = H[order], T[order]
+        self.a, self.e1, self.e2, self.n = a[ok], e1[ok], e2[ok], nrm[ok] / ln[ok][:, None]
+        self.d11, self.d12, self.d22 = (self.e1 ** 2).sum(axis=1), (self.e1 * self.e2).sum(axis=1), (self.e2 ** 2).sum(axis=1)
+        self.det = self.d11 * self.d22 - self.d12 * self.d12
+        self.lo, self.hi = P.min(axis=(0, 1)) - cell * COVER_REACH, P.max(axis=(0, 1)) + cell * COVER_REACH
+
+    def holds(self, S, tol: float):
+        """Points (k, 3): which are over one of the tile's triangles, within ``tol`` of it (``tol`` at most
+        ``COVER_REACH`` of a cell)."""
+        out = np.zeros(len(S), dtype=bool)
+        if self.H is None or not len(S):
+            return out
+        i = np.flatnonzero(((S >= self.lo) & (S <= self.hi)).all(axis=1))
+        if not len(i):
+            return out
+        tol = min(float(tol), self.cell * COVER_REACH)
+        h = _cells(np.floor(S[i] / self.cell).astype(np.int64))
+        first = np.searchsorted(self.H, h, side="left")
+        count = np.searchsorted(self.H, h, side="right") - first
+        live = np.flatnonzero(count > 0)
+        k = 0
+        while len(live):
+            t = self.T[first[live] + k]
+            w = S[i[live]] - self.a[t]
+            height = np.abs((w * self.n[t]).sum(axis=1))
+            w1, w2 = (w * self.e1[t]).sum(axis=1), (w * self.e2[t]).sum(axis=1)
+            u = (self.d22[t] * w1 - self.d12[t] * w2) / self.det[t]
+            v = (self.d11[t] * w2 - self.d12[t] * w1) / self.det[t]
+            hit = (height <= tol) & (u >= -1e-6) & (v >= -1e-6) & (u + v <= 1.0 + 1e-6)
+            out[i[live[hit]]] = True
+            k += 1
+            live = live[~hit & (count[live] > k)]
+        return out
+
+
+_SUB = np.array([[[1, 0, 0], [.5, .5, 0], [.5, 0, .5]], [[.5, .5, 0], [0, 1, 0], [0, .5, .5]],
+                 [[.5, 0, .5], [0, .5, .5], [0, 0, 1]], [[.5, .5, 0], [0, .5, .5], [.5, 0, .5]]])
+
+
+def covered_parts(PA, covers, edge: float, depth: int = None):
+    """What the finer tiles ``covers`` cover of A (the corners of its triangles ``PA``, (m, 3, 3), float64, same
+    frame; ``edge``: their size): (the triangles covered whole, the triangles covered in part, and of those the
+    parts that stay: their triangle, and each of their corners as weights of its three corners).
+
+    A triangle, or a part, is covered when its corners and its middle are each over a triangle of one of the
+    finer tiles, within ``COVER_TOL`` of ``edge``. One that is covered in part is split in four, ``COVER_DEPTH``
+    times; what is still covered in part then stays. So nothing goes that is not covered, and what stays doubled
+    is a band of the size of the smallest parts. A city mesh has triangles metres long on its flat roofs and
+    streets: whole triangles alone would leave four fifths of the doubled surface."""
+    depth = COVER_DEPTH if depth is None else depth
+    none = (np.empty(0, dtype=np.intp), np.empty(0, dtype=np.intp), np.empty(0, dtype=np.intp), np.empty((0, 3, 3)))
+    covers = [c for c in covers if c.H is not None]
+    if not len(PA) or not covers:
+        return none
+    C = (PA[:, 0] + PA[:, 1] + PA[:, 2]) / 3.0
+    near = np.zeros(len(PA), dtype=bool)
+    for c in covers:
+        near |= ((C >= c.lo - edge) & (C <= c.hi + edge)).all(axis=1)
+    src = np.flatnonzero(near)
+    if not len(src):
+        return none
+    W = np.broadcast_to(np.eye(3), (len(src), 3, 3))
+    tol = COVER_TOL * edge
+    whole = split = none[0]
+    kept_src, kept_w = [], []
+    for d in range(depth + 1):
+        P = PA[src] if d == 0 else np.einsum("qij,qjc->qic", W, PA[src])
+        S = np.concatenate([P, P.mean(axis=1, keepdims=True)], axis=1).reshape(-1, 3)
+        on = np.zeros(len(S), dtype=bool)
+        for c in covers:
+            rest = np.flatnonzero(~on)
+            if not len(rest):
+                break
+            on[rest[c.holds(S[rest], tol)]] = True
+        on = on.reshape(-1, 4)
+        full, bare = on.all(axis=1), ~on.any(axis=1)
+        part = ~full & ~bare
+        if d == 0:
+            whole = src[full]
+            if depth == 0 or not part.any():
+                return whole, none[1], none[2], none[3]
+            split = src[part]
+        else:
+            stay = bare if d < depth else ~full
+            kept_src.append(src[stay])
+            kept_w.append(W[stay])
+            if d == depth:
+                break
+        src = np.repeat(src[part], 4)
+        W = np.einsum("sij,qjk->qsik", _SUB, W[part]).reshape(-1, 3, 3)
+        if not len(src):
+            break
+    return whole, split, np.concatenate(kept_src), np.concatenate(kept_w)

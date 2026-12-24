@@ -1128,6 +1128,7 @@ class OGC3D_OT_StartStream(Operator):
         _io_cut._cut_sig.clear()
         _io_cut._cut_todo.clear()
         _io_cut._cut_mid.clear()
+        _io_cut._cut_cover.clear()
         _io_cut._cut_replan[0] = True
         items = _enabled_items(props)
         if not items:
@@ -2298,7 +2299,9 @@ def _cut_register(st, key, name, payload) -> None:
     if payload is None or payload.get("points") or payload.get("voxel_grid") or payload.get("tile_ecef") is None:
         return
     from ..tileset.tile_cut import REGISTRY, SAME
-    SAME.add(key, name, payload["tile_ecef"], id(st))
+    from ..tileset.feature_meta import TILE_ERROR
+    info = getattr(st["backend"], "tile_info", {}).get(key) or {}
+    SAME.add(key, name, payload["tile_ecef"], id(st), info.get(TILE_ERROR))
     vol = getattr(st["backend"], "tile_volumes", {}).get(key)
     if vol is not None and vol[0] == "box":
         REGISTRY.add(key, name, vol[1], vol[2], payload["tile_ecef"])
@@ -2315,6 +2318,8 @@ def _cut_register_all() -> None:
 
 
 CUT_BUDGET_MS = 8.0         # of a step, for cutting tiles at their neighbours (one tile at least)
+_cut_changed_t = [0.0]      # when the tiles shown last changed
+CUT_LEVELS_S = 1.0          # the view still for this long: tiles are cut at the finer tiles beside them too
 CUT_SETTLE_S = 0.0          # ... as the tiles come. Above 0: only once nothing has loaded or changed for this long.
 #                             Measured on a walk of five stops (219 to 246 cuts of 5 ms): waiting 0.4 s saves no cut.
 #                             A render waits for all of them
@@ -2326,7 +2331,12 @@ def _tick_cut(changed: bool) -> None:
     if not SAME.tiles:
         return
     try:
-        if changed or _io._cut_replan[0] or _io._cut_seen[0] is None \
+        # tiles of two levels side by side: only once the view is still, or for a render (0.1 s a tile)
+        now = time.monotonic()
+        if changed:
+            _cut_changed_t[0] = now
+        levels = bool(_io.RENDER_NOW[0]) or now - _cut_changed_t[0] >= CUT_LEVELS_S
+        if changed or _io._cut_replan[0] or _io._cut_seen[0] is None or (levels and not _io._cut_levels[0]) \
                 or _io._cut_seen[0][:3] != (REGISTRY.version, SAME.version, len(SAME.kind)):
             shown = {}
             for st in _state["streams"].values():
@@ -2335,7 +2345,7 @@ def _tick_cut(changed: bool) -> None:
                     rec = tiles.get(k)
                     if rec is not None and rec.visible and k in SAME.tiles:
                         shown[k] = rec.holder
-            _io.tile_cut_plan(shown)
+            _io.tile_cut_plan(shown, levels=levels)
         if not _io._cut_todo:
             return
         if _io.RENDER_NOW[0]:

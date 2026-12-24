@@ -1,6 +1,7 @@
 """Where overlapping tiles are cut (tileset.tile_cut): the plan, without Blender."""
 import numpy as np
 
+from blender_ogc3dtiles.tileset import tile_cut
 from blender_ogc3dtiles.tileset.tile_cut import Registry
 
 
@@ -222,3 +223,74 @@ def test_a_tileset_is_of_the_same_triangles_kind_when_nearly_all_doubled_triangl
     for i in range(10):
         kind = s.vote("k", ("p", i), 0, 0)                    # nothing doubled in ten pairs: planes, as before
     assert kind == "plane"
+
+
+def _sheet(x0, x1, step, y1=12.0, at=(4.1e6, 8.5e5, 4.7e6)):
+    """A wavy sheet of triangles from x0 to x1, far from the origin as ECEF is: corners (q, 3, 3)."""
+    xs, ys = np.arange(x0, x1 + 1e-9, step), np.arange(0.0, y1 + 1e-9, step)
+    x, y = np.meshgrid(xs, ys)
+    V = np.stack([x.ravel(), y.ravel(), 0.3 * np.sin(x.ravel() * 0.4) * np.cos(y.ravel() * 0.3)], 1) + np.array(at)
+    nx, ny = len(xs) - 1, len(ys) - 1
+    i = (np.arange(ny)[:, None] * (nx + 1) + np.arange(nx)[None, :]).ravel()
+    F = np.concatenate([np.stack([i, i + 1, i + nx + 2], 1), np.stack([i, i + nx + 2, i + nx + 1], 1)])
+    return V[F]
+
+
+def _area(P):
+    return 0.5 * np.linalg.norm(np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]), axis=1)
+
+
+def test_a_coarser_tile_drops_what_finer_ones_cover():
+    A = _sheet(0.0, 12.0, 1.0)                               # coarse, x 0 to 12
+    B = _sheet(6.25, 18.25, 0.5)                             # fine, from x 6.25: its border crosses A's triangles
+    cover = tile_cut.Cover(B, 0.5)
+    x = A[:, :, 0] - 4.1e6
+    whole, split, src, w = tile_cut.covered_parts(A, [cover], 1.0)
+    assert len(whole) and x[whole].min() >= 6.25             # nothing beyond where B ends
+    y = A[:, :, 1] - 8.5e5
+    inner = (y.min(axis=1) >= 1.0) & (y.max(axis=1) <= 11.0)             # away from the sheets' own sides
+    across = np.flatnonzero(inner & (x.min(axis=1) < 6.25) & (x.max(axis=1) > 6.25))
+    assert len(across) and set(across.tolist()) <= set(split.tolist())   # B's border crosses them: they are split
+    assert set(src.tolist()) <= set(split.tolist())
+    mine = np.isin(src, across)
+    parts = np.einsum("qij,qjc->qic", w[mine], A[src[mine]])
+    px = parts[:, :, 0] - 4.1e6
+    assert 0 < _area(parts).sum() < _area(A[across]).sum()
+    # what went of them is covered (beyond 6.25), and what stays doubled is a quarter of a triangle wide
+    assert px.min(axis=1).max() <= 6.5 + 1e-9
+    assert np.isclose(_area(parts).sum(), _area(A[across]).sum() * (1 - 9 / 16), atol=0.2 * _area(A[across]).sum())
+    whole0, split0, _s, _w = tile_cut.covered_parts(A, [cover], 1.0, depth=0)
+    assert (whole0 == whole).all() and not len(split0)
+    # two finer tiles side by side cover what is at their common border
+    B1, B2 = _sheet(6.0, 13.0, 0.5), _sheet(11.0, 18.0, 0.5)
+    A2 = _sheet(8.0, 16.0, 1.0)
+    both = tile_cut.covered_parts(A2, [tile_cut.Cover(B1, 0.5), tile_cut.Cover(B2, 0.5)], 1.0)
+    assert len(both[0]) == len(A2) and not len(both[1])
+    # a surface a metre and a half away is another surface
+    far = A + np.array([0.0, 0.0, 1.5])
+    assert not len(tile_cut.covered_parts(far, [cover], 1.0)[0])
+
+
+def test_cut_triangles_replaces_triangles_by_their_parts():
+    X = np.array([[0, 0, 0], [2, 0, 0], [0, 2, 0], [2, 2, 0]], float)
+    F = np.array([[0, 1, 2], [1, 3, 2]])
+    w = tile_cut._SUB[[0, 3]]                                # two of the four parts of the first triangle
+    cut = tile_cut.cut_triangles(X, F, (), None, (np.array([0]), np.array([0, 0]), w))
+    assert cut.keep_f.tolist() == [1] and len(cut.faces) == 3 and len(cut.new_ids) == 3
+    P = cut.point(X)[cut.faces]
+    assert np.isclose(_area(P).sum(), 2.0 + 2 * 0.5)
+    uv = np.arange(12, dtype=np.float32).reshape(6, 2)
+    assert cut.corner(uv).shape == (9, 2)
+
+
+def test_plan_gives_the_coarser_tile_its_finer_neighbours():
+    S = tile_cut.Same()
+    M = np.eye(4)
+    for key, x0, detail in (("a", 0.0, 1.0), ("b", 0.9, 0.0), ("c", 1.8, 0.0)):
+        S.add(key, key, M, "g", detail)
+        S.bounds(key, (x0, 0, 0), (x0 + 1, 1, 1))
+    shown = ["a", "b", "c"]
+    assert S.plan(shown) == {"a": (), "b": (), "c": ("b",)} and S.finer == {}     # not known to share triangles
+    S.shared.add("g")
+    assert S.plan(shown) == {"a": (), "b": (), "c": ("b",)} and S.finer == {"a": ("b",)}
+    assert S.plan(shown, planes=["a", "b", "c"]) == {} and S.finer == {}

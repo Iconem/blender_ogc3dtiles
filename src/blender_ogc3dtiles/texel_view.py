@@ -11,7 +11,9 @@ divided by the texture's size in pixels. Two ways to get it, both made here:
   has to be on in the render settings.
 
 The modifier's *Texture Width* and *Texture Height* are read from the first image texture of the object's first
-material that has one; a mesh whose materials have textures of different sizes gets the first one's.
+material that has one. A mesh whose materials have textures of different sizes gets the face attribute
+``texel_pixels`` (the pixels of each face's own texture), which the group reads instead; the OSL script still
+takes the first size.
 """
 from __future__ import annotations
 
@@ -25,7 +27,8 @@ MATERIAL = "OGC3D Texel Resolution"
 OSL_TEXT = "ogc3d_texel_size.osl"
 MOD = "OGC3D Texel Resolution"
 ATTRIBUTE = "texel_size"
-VERSION = 1                          # of the group and the material: an older one in a file is rebuilt
+PIXELS = "texel_pixels"              # face attribute, on a mesh with several texture sizes: width x height of its own
+VERSION = 2                          # of the group and the material: an older one in a file is rebuilt
 
 # One colour per decade, from 0.1 mm to 1 km per texel. Most scans sit between 0.1 mm and 10 cm.
 DECADES = (
@@ -136,8 +139,17 @@ def ensure_group():
     corners = ng.nodes.new("GeometryNodeCornersOfFace")
     in_uv = _math(ng, "ABSOLUTE", _math(ng, "MULTIPLY", _math(ng, "MULTIPLY", _typed(mean.outputs, "Value"),
                                                              corners.outputs["Total"]), 0.5))
-    in_texels = _math(ng, "MULTIPLY", _math(ng, "MULTIPLY", in_uv, gin.outputs["Texture Width"]),
-                      gin.outputs["Texture Height"])
+    # the pixels of the texture: the modifier's, or the face's own when the mesh has several sizes (PIXELS)
+    own = ng.nodes.new("GeometryNodeInputNamedAttribute")
+    own.data_type = "FLOAT"
+    own.inputs["Name"].default_value = PIXELS
+    pixels = ng.nodes.new("GeometryNodeSwitch")
+    pixels.input_type = "FLOAT"
+    links.new(own.outputs["Exists"], pixels.inputs["Switch"])
+    links.new(_math(ng, "MULTIPLY", gin.outputs["Texture Width"], gin.outputs["Texture Height"]),
+              pixels.inputs["False"])
+    links.new(_typed(own.outputs, "Attribute"), pixels.inputs["True"])
+    in_texels = _math(ng, "MULTIPLY", in_uv, pixels.outputs[0])
 
     # the face's area in the scene: its own, times the object's scale
     area = ng.nodes.new("GeometryNodeInputMeshFaceArea")
@@ -304,16 +316,55 @@ def use_osl(mat, on: bool, width=1024, height=1024) -> bool:
 
 # ── objects ───────────────────────────────────────────────────────────────────
 
+def _texture_of_material(mat):
+    if mat is None or mat.node_tree is None or mat.name == MATERIAL:
+        return None
+    for node in mat.node_tree.nodes:
+        if node.type == "TEX_IMAGE" and node.image is not None and node.image.size[0] > 0:
+            return int(node.image.size[0]), int(node.image.size[1])
+    return None
+
+
+def textures_of(obj):
+    """For each material slot of the object: (width, height) of its first image texture, or None."""
+    return [_texture_of_material(slot.material) for slot in obj.material_slots]
+
+
 def texture_of(obj):
     """(width, height) of the first image texture of the object's materials, or None."""
-    for slot in obj.material_slots:
-        mat = slot.material
-        if mat is None or mat.node_tree is None or mat.name == MATERIAL:
-            continue
-        for node in mat.node_tree.nodes:
-            if node.type == "TEX_IMAGE" and node.image is not None and node.image.size[0] > 0:
-                return int(node.image.size[0]), int(node.image.size[1])
-    return None
+    return next((s for s in textures_of(obj) if s is not None), None)
+
+
+def _own_pixels(obj, sizes) -> bool:
+    """The face attribute PIXELS on a mesh whose materials have textures of different sizes (each face: the
+    pixels of its material's texture, the first size for a material without one); removed from any other mesh.
+    Returns whether the mesh changed."""
+    import numpy as np
+    me = obj.data
+    known = [s for s in sizes if s is not None]
+    attr = me.attributes.get(PIXELS)
+    if len(set(known)) < 2:
+        if attr is None:
+            return False
+        me.attributes.remove(attr)
+        return True
+    per_slot = np.array([float(s[0]) * s[1] if s is not None else float(known[0][0]) * known[0][1] for s in sizes],
+                        dtype=np.float32)
+    slot = np.empty(len(me.polygons), dtype=np.intc)
+    me.polygons.foreach_get("material_index", slot)
+    values = per_slot[np.clip(slot, 0, len(per_slot) - 1)]
+    if attr is not None and (attr.domain != "FACE" or attr.data_type != "FLOAT"):
+        me.attributes.remove(attr)
+        attr = None
+    if attr is not None and len(attr.data) == len(values):
+        had = np.empty(len(values), dtype=np.float32)
+        attr.data.foreach_get("value", had)
+        if (had == values).all():
+            return False
+    if attr is None:
+        attr = me.attributes.new(PIXELS, "FLOAT", "FACE")
+    attr.data.foreach_set("value", values)
+    return True
 
 
 def _socket(ng, name):
@@ -330,13 +381,14 @@ def show(obj, colours=True) -> bool:
     mod = obj.modifiers.get(MOD) or obj.modifiers.new(MOD, "NODES")
     if mod.node_group != ng:
         mod.node_group = ng
-    size = texture_of(obj) or (1024, 1024)
+    sizes = textures_of(obj)
+    size = next((s for s in sizes if s is not None), None) or (1024, 1024)
     uv = obj.data.uv_layers.active
     for layer in obj.data.uv_layers:
         if layer.active_render:
             uv = layer
     wanted = (("Texture Width", size[0]), ("Texture Height", size[1]), ("UV Map", uv.name), ("Colours", bool(colours)))
-    changed = False
+    changed = _own_pixels(obj, sizes)
     for name, v in wanted:
         key = _socket(ng, name)
         try:
@@ -356,6 +408,9 @@ def hide(obj) -> bool:
     if mod is None:
         return False
     obj.modifiers.remove(mod)
+    attr = obj.data.attributes.get(PIXELS) if obj.data is not None else None
+    if attr is not None:
+        obj.data.attributes.remove(attr)
     return True
 
 
@@ -503,8 +558,12 @@ class OGC3D_PT_TexelResolution(Panel):
             got = summary(o, context.evaluated_depsgraph_get())
             box = layout.column(align=True)
             size = texture_of(o)
-            box.label(text=f"{o.name[:28]}: texture {size[0]:,} x {size[1]:,}" if size else
-                      f"{o.name[:28]}: no texture found, 1,024 assumed", icon="INFO" if size else "ERROR")
+            several = len({s for s in textures_of(o) if s is not None})
+            if several > 1:
+                box.label(text=f"{o.name[:28]}: {several} texture sizes, each face by its own", icon="INFO")
+            else:
+                box.label(text=f"{o.name[:28]}: texture {size[0]:,} x {size[1]:,}" if size else
+                          f"{o.name[:28]}: no texture found, 1,024 assumed", icon="INFO" if size else "ERROR")
             if got:
                 box.label(text=f"Median {format_size(got[1])} per texel")
                 box.label(text=f"From {format_size(got[0])} to {format_size(got[2])}")

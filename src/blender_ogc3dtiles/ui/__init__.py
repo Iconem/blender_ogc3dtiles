@@ -4204,6 +4204,8 @@ class OGC3D_PT_DisplayPanel(_OGC3DSidebar, Panel):
                 pl.label(text="Solid mode: Shading → Color → Attribute", icon="INFO")
             elif props.point_display == "DISCS":
                 pl.label(text="Discs follow glTF normals, else face the view", icon="INFO")
+            from .. import gpu_points
+            gpu_points.draw_rows(pl, props)
         if any(o.get("splats") for o in bpy.data.objects):
             from ..io import SPLATS_NODEGROUP, splats_supported
             row = layout.row(align=True)

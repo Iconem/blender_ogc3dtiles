@@ -221,9 +221,9 @@ class OGC3DTilesPreferences(AddonPreferences):
         default=False)
     beta_gpu_points: BoolProperty(
         name="GPU points (viewport)",
-        description="In the sidebar's Labs tab: point cloud tiles drawn by the add-on's own GPU calls in the "
-                    "viewport, without Geometry Nodes: a first trial, for far more points on screen. Renders "
-                    "still use the tiles",
+        description="In Nodes: Geometry, under Point Clouds: point cloud tiles drawn by the add-on's own GPU "
+                    "calls in the viewport, without Geometry Nodes: a first trial, for far more points on screen. "
+                    "Renders still use the tiles",
         default=False)
     beta_terrain_blend: BoolProperty(
         name="Terrain blending",

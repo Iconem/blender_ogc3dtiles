@@ -171,6 +171,13 @@ It is useful in X-ray only: an opaque render looks the same with or without it.
   band a quarter of a triangle wide can remain (since 0.6.25). This costs about 0.1 s a coarse tile: it is done
   once the view has been still for a second, and before a render.
 
+![München seen from above in X-ray, twice: as loaded on the left, with lighter stripes and patches where two tiles hold the same triangles, and after Cut Overlapping Tiles on the right, without them](/img/cut_same_triangles_near.jpg)
+
+![The same from further away: lighter jagged stripes along the tile borders on the left, none on the right](/img/cut_same_triangles_far.jpg)
+
+*München (Esri's ArcGIS Reality city mesh) in X-ray with Mesh edges at 0: as loaded, and with Cut Overlapping
+Tiles. Here no plane is used: one of two neighbours drops the triangles the other also holds.*
+
 On a RealityCapture scan (eleven views from 0.35 to 12 m around two places, 3 to 76 tiles of 8,000 triangles
 each): the stripes covered up to 7 % of the pixels and are gone in every view, and no black pixel is left along the cuts
 (until 0.6.22 a dash of 9 or 10 pixels showed in two of the views, where three tiles meet in a corner). Lit by a low sun, 0.03 to 0.05 % of the

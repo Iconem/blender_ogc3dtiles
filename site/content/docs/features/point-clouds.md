@@ -153,6 +153,48 @@ tiles load within 15 s at a 2 px error, where the tileset above was still loadin
 Such a converter sets each tile's geometric error to its point spacing, so a lower *Max screen space
 error* (2 to 4) than for meshes gives the detail a Potree viewer shows.
 
+## GPU points (beta)
+
+A first trial (0.6.25, extended in 0.6.26): point cloud tiles drawn by the add-on's own GPU calls in the viewport,
+as the Point Cloud Visualizer add-on does, instead of through their *Points* Geometry Nodes modifier. Turn on
+*GPU points (viewport)* in the add-on preferences, then **Draw Points on the GPU** under *Point Clouds* in
+*Nodes: Geometry*.
+
+![Four views of a point cloud of a Japanese castle drawn by the add-on's own GPU calls: lit, in clay, under an OpenStreetMap overlay, and clipped by a box and an outline](/img/gpu_points.jpg)
+
+*PLATEAU's Kakegawa castle, 1.5 million points in 22 tiles, drawn by the shader alone.*
+
+- One GPU batch per tile, built as tiles come (8 ms of a redraw at most), and one draw call each. Everything else
+  is worked out for each point in the shader, from the scene's settings, live.
+- **Look** ([Nodes: Material](/features/meshes)): *Lit* shades each point as a small sphere, by the scene's
+  first sun (a light from the upper left without one); the world and the other lamps are not used. *Shadeless*
+  shows the colours as they are. *Clay* is one colour, shaded the same way. *X-ray* adds every point's light and
+  hides nothing, with *Strength* and *Tint*; the sum is made on the screen's values and not on linear light, so
+  it is close to EEVEE's and not equal.
+- **Sizes** follow [Radius](#radius). *Attenuated*: the tile's radius at the point's own distance, kept between
+  *Min* and *Max* pixels, where the modifier takes one distance for the whole view. *Per tile* and *Uniform*:
+  the radius in metres. *Screen pixels*: the same size for every point.
+  [Adaptive size under finer tiles](#adaptive-size-under-finer-tiles-beta) is followed too.
+- **Clipping** ([Clipping](/features/clipping)): the tileset's boxes and outlines, in its four modes, up to 8
+  boxes, 16 outlines and 128 edges. A box being moved cuts as it moves. What does not fit is named under the
+  button.
+- **Raster overlays**: up to two a tile, mixed over the point colours.
+- It is a view. The tiles stay Blender objects and a render uses them as before; while it is on, their *Points*
+  modifier is off in the viewport only, so Blender neither evaluates nor draws them.
+- Not done: metadata colours, colour correction, terrain blending, splats, the Cycles viewport, selection.
+  Colours go through the Standard view transform.
+- Tried on that one cloud: the looks, clipping and the overlay were compared with the modifiers' picture from
+  the shader's own output; drawing takes 0.3 to 1.5 ms a redraw. In 0.6.25, in Solid shading, a window redraw
+  took 4.1 ms in the median (3.7 to 23.0) against 9.3 ms (7.1 to 21.3) with the modifiers, one run, measured
+  one after the other: an indication, not a benchmark. Not tried yet on a large cloud, which is where it
+  should matter, nor looked at by eye in Material Preview.
+
+**Black specks in a cloud.** Some clouds hold points that are exactly black, and they show as specks in any
+display. On that castle cloud they are in the source files: 6,794 of the 446,285 points of five tiles (1.5 %),
+the same count tile by tile once loaded, and they come in runs, as points that never got a colour would.
+Nothing in the add-on makes them. Each is drawn at the smallest size *Min px* allows, so they read as specks
+from afar; lowering *Min px* makes them smaller.
+
 ## How it works
 
 - A point tile is a mesh with vertices only, a `Col` colour attribute, and the shared `OGC3D Points`

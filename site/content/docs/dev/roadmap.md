@@ -133,9 +133,10 @@ Left to do:
 - [ ] Voxel tiles on the tile pool. No need yet.
 - [ ] Point clouds drawn by the add-on's own GPU calls in the viewport, outside EEVEE and Cycles, as the
   Point Cloud Visualizer add-on does: far more points on screen. Such points exist only in the viewport: no
-  render, no material nodes, no clipping or blending through them. A first trial is in Labs since 0.6.25
-  ([GPU Points](/features/labs#gpu-points-beta)), with a size per point. Still open: a try on a large cloud,
-  clip boxes, metadata colours, *Adaptive size under finer tiles*.
+  render, no material nodes, no clipping or blending through them. A first trial since 0.6.25
+  ([GPU points](/features/point-clouds#gpu-points-beta)), with a size per point; looks, clipping, raster
+  overlays and the size under finer tiles since 0.6.26. Still open: a try on a large cloud, a look by eye in
+  Material Preview, metadata colours, X-ray summed on linear light.
   Measured for any tile drawn this way with Blender's `gpu` module (a batch and a texture per tile, no Blender
   data): 2.8 ms to build instead of 8.7 ms, then 1.5 to 2.7 ms per tile at every redraw from Python, so it
   would only pay off with few, large batches. See [Performance](/dev/performance).

@@ -10,6 +10,17 @@ main branch and not in a release zip yet.
 
 Nothing yet.
 
+## 0.6.26 (2026-12-25)
+
+- **GPU points (beta) follow the scene**: the look of Nodes: Material (Lit, Shadeless, X-ray, Clay), the
+  tileset's clipping boxes and outlines, up to two raster overlays a tile, and *Adaptive size under finer
+  tiles*. All per point in the shader, live
+  ([Point clouds](/features/point-clouds#gpu-points-beta)).
+- Its button moved from the Labs tab to *Nodes: Geometry*, under *Point Clouds*, beside the other display
+  choices. The preference that shows it is unchanged.
+- Docs: the black specks of some point clouds are black points of the source files
+  ([measured](/features/point-clouds#gpu-points-beta)); two pictures of *Cut Overlapping Tiles* on München.
+
 ## 0.6.25 (2026-12-24)
 
 - **Cut Overlapping Tiles where two levels of detail meet**, on city meshes whose neighbours hold the same
@@ -29,9 +40,9 @@ Nothing yet.
   resolution of a full turn.
 - **Texel resolution** on a mesh with textures of several sizes: each face is measured with its own texture's
   size instead of the first one's.
-- **GPU Points (beta)**, a first trial in Labs: point cloud tiles drawn by the add-on's own GPU calls in the
+- **GPU Points (beta)**, a first trial: point cloud tiles drawn by the add-on's own GPU calls in the
   viewport, with a size per point. Turn it on in the add-on preferences
-  ([Labs](/features/labs#gpu-points-beta)).
+  ([Point clouds](/features/point-clouds#gpu-points-beta)).
 
 ## 0.6.24 (2026-12-23)
 

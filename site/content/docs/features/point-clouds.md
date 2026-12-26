@@ -185,8 +185,10 @@ tiles, drawn by the shader alone.*
   formulas as the material nodes and from the same numbers, so a slider moves both.
 - It is a view. The tiles stay Blender objects and a render uses them as before; while it is on, their *Points*
   modifier is off in the viewport only, so Blender neither evaluates nor draws them.
-- Not done, and not planned: metadata colours (*Color tiles by*), terrain blending, splats, the Cycles
-  viewport, selection. Turn the button off for those: the modifiers do them all. Colours go through the
+- Not done, and not planned: metadata colours (*Color tiles by*), terrain blending, splats, selection, and
+  points traced by Cycles. Turn the button off for those: the modifiers do them all. In a Cycles viewport
+  (Rendered shading) the points are still drawn, over Cycles' picture: the same pixels as in Material Preview
+  on the test cloud, with no light, shadow or reflection from Cycles. Colours go through the
   Standard view transform.
 - Tried on that one cloud: the looks, clipping, the overlay and the colour correction were compared with the modifiers' picture from
   the shader's own output; drawing takes 0.3 to 1.5 ms a redraw. In 0.6.25, in Solid shading, a window redraw

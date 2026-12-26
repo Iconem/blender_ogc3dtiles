@@ -10,6 +10,14 @@ main branch and not in a release zip yet.
 
 Nothing yet.
 
+## 0.6.27 (2026-12-26)
+
+- **GPU points (beta) follow the tileset's *Color correction***: gamma, gain, exposure, saturation and contrast,
+  worked out per point in the shader with the formulas of the material nodes
+  ([Point clouds](/features/point-clouds#gpu-points-beta)).
+- Docs: what GPU points do not do (metadata colours, terrain blending, splats, the Cycles viewport, selection)
+  is stated as not planned; the picture's cloud is named.
+
 ## 0.6.26 (2026-12-25)
 
 - **GPU points (beta) follow the scene**: the look of Nodes: Material (Lit, Shadeless, X-ray, Clay), the

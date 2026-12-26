@@ -58,3 +58,24 @@ def test_what_does_not_fit_is_named():
     clip, _b, _f, _p, _e, left = gp.clip_uniforms({"op": "MAXIMUM"}, [IDENTITY] * (gp.MAX_BOX + 1), IDENTITY[:2], loops)
     assert clip[0] == gp.MAX_BOX and clip[1] == gp.MAX_POLY
     assert "1 boxes" in left and "2 outlines" in left
+
+
+def test_colour_correction_uniforms_and_saturation():
+    """The scene properties of a tileset's Color correction as the shader's numbers, and the shader's
+    saturation step against HSV (Blender's Hue/Saturation node scales S, clamped at 1)."""
+    import colorsys
+    from blender_ogc3dtiles.shader_params import key
+    uid = "abcd1234"
+    assert gp.colour_uniforms({}, uid) is None                       # nothing written: nothing to do
+    scene = {key(f"color {uid} Gamma"): [0.2, 0.0, -0.1], key(f"color {uid} Gain"): [0.5, 0.0, 0.0],
+             key(f"color {uid} Exposure Gain"): 1.0, key(f"color {uid} Saturation"): 0.5,
+             key(f"color {uid} Contrast"): 0.1}
+    gamma, gain, contrast = gp.colour_uniforms(scene, uid)
+    assert gamma == [1.2, 1.0, 0.9, 1.0] and gain == [3.0, 2.0, 2.0, 1.5] and contrast == 0.1
+    for c in ((0.8, 0.4, 0.2), (0.1, 0.9, 0.5), (0.3, 0.3, 0.3)):
+        for sat in (0.0, 0.5, 1.5, 4.0):
+            mx, mn = max(c), min(c)
+            got = [mx + (v - mx) * min(sat, mx / (mx - mn)) for v in c] if mx > mn else list(c)
+            h, s, v = colorsys.rgb_to_hsv(*c)
+            want = colorsys.hsv_to_rgb(h, min(s * sat, 1.0), v)
+            assert all(abs(a - b) < 1e-9 for a, b in zip(got, want))

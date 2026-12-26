@@ -20,10 +20,12 @@ What the shader takes from the scene, live:
 * *Adaptive size under finer tiles*: a coarse tile's points shrink where finer tiles are shown over them
   (tileset.octree_mask), from the same integer the modifier reads;
 * clipping: the boxes and outlines of the tileset, up to MAX_BOX boxes, MAX_POLY outlines and MAX_EDGE edges;
-* raster overlays: up to two a tile, mixed over the point colours.
+* raster overlays: up to two a tile, mixed over the point colours;
+* *Color correction* of the tileset (color_correct): gamma, gain, exposure, saturation and contrast, with the
+  formulas of the nodes of its shader group, from the same scene properties.
 
-What it does not do: metadata colours, colour correction, relight controls, terrain blending, splats, the
-Cycles viewport, selection. Colours go through the Standard view transform whatever the scene's is.
+What it does not do: metadata colours, relight controls, terrain blending, splats, the Cycles viewport,
+selection. Colours go through the Standard view transform whatever the scene's is.
 """
 from __future__ import annotations
 
@@ -97,6 +99,13 @@ void main()
     vec4 t = textureLod(ovl1, uv1 * ovl_map[1].zw + ovl_map[1].xy, 0.0);
     c = mix(c, t.rgb, ovl_fac.y * t.a);
   }
+  if (cc_gamma.w > 0.5) {
+    // color_correct's group: power, gain (x exposure), then the Hue/Saturation and Brightness/Contrast nodes
+    c = pow(max(c, vec3(0.0)), cc_gamma.xyz) * cc_gain.xyz;
+    float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b));
+    if (mx > mn) c = mx + (c - mx) * min(cc_gain.w, mx / (mx - mn));   // HSV saturation x w, at most 1
+    c = max((1.0 + contrast) * c - 0.5 * contrast, vec3(0.0));
+  }
   if (look == 3) c = clay.rgb;
   if (look == 2) c = mix(c, tint.rgb, tint.a) * strength;
   v_color = vec4(c, 1.0);
@@ -121,7 +130,7 @@ void main()
 """
 
 _state = {"handle": None, "shader": None, "batches": {}, "names": [], "roots": {}, "points": 0, "tiles": 0,
-          "draw_ms": 0.0, "build_ms": 0.0, "pending": 0, "error": "", "blank": None, "loops": {}, "note": "", "overlays": False}
+          "draw_ms": 0.0, "build_ms": 0.0, "pending": 0, "error": "", "blank": None, "loops": {}, "note": "", "overlays": False, "colour": {}}
 
 
 def _shader():
@@ -130,10 +139,10 @@ def _shader():
         info = gpu.types.GPUShaderCreateInfo()
         info.push_constant("MAT4", "mvp")
         info.push_constant("MAT4", "model")
-        for name in ("radius", "px_per_m", "fixed_px", "screen", "min_px", "max_px", "oct_mask", "strength"):
+        for name in ("radius", "px_per_m", "fixed_px", "screen", "min_px", "max_px", "oct_mask", "strength", "contrast"):
             info.push_constant("FLOAT", name)
         info.push_constant("INT", "look")
-        for name in ("clip", "clay", "tint", "light", "ovl_fac"):
+        for name in ("clip", "clay", "tint", "light", "ovl_fac", "cc_gamma", "cc_gain"):
             info.push_constant("VEC4", name)
         info.push_constant("VEC4", "oct", 4)
         info.push_constant("VEC4", "ovl_map", 2)
@@ -190,6 +199,34 @@ def _overlays(o) -> list:
         out.append((int(mix.get("ogc_order", 0)) if mix is not None else 0, uv.attribute_name, tex.image,
                     (loc[0], loc[1], sc[0], sc[1]), float(fac.inputs[0].default_value) if fac is not None else 1.0))
     return [t[1:] for t in sorted(out, key=lambda t: t[0])[:2]]
+
+
+def _colour_uid(o) -> str:
+    """The tileset whose *Color correction* this tile's material carries (the end of its group's name), or ''."""
+    from .color_correct import MARK, NODE
+    mat = _material(o)
+    nt = mat.node_tree if mat is not None else None
+    for n in (nt.nodes if nt is not None else ()):
+        if n.type == "GROUP" and n.get(MARK) and n.node_tree is not None and n.node_tree.name.startswith(NODE + " "):
+            return n.node_tree.name[len(NODE) + 1:]
+    return ""
+
+
+def colour_uniforms(scene, uid: str):
+    """(cc_gamma, cc_gain, contrast) of a tileset from the scene properties its shader group reads
+    (color_correct.set_params: each stored as its offset from the value that changes nothing), or None when
+    they change nothing."""
+    from .shader_params import key
+
+    def get(name, default):
+        v = scene.get(key(f"color {uid} {name}"), default)
+        return [float(x) for x in v] if hasattr(v, "__len__") else float(v)
+
+    gamma, gain = get("Gamma", (0.0, 0.0, 0.0)), get("Gain", (0.0, 0.0, 0.0))
+    exposure, sat, contrast = get("Exposure Gain", 0.0), get("Saturation", 0.0), get("Contrast", 0.0)
+    if not any((*gamma, *gain, exposure, sat, contrast)):
+        return None
+    return ([g + 1.0 for g in gamma] + [1.0], [(g + 1.0) * (exposure + 1.0) for g in gain] + [sat + 1.0], contrast)
 
 
 def _batch(o, uv_names):
@@ -382,6 +419,7 @@ def _draw_points():
     points = tiles = pending = 0
     built = 0.0
     clips, clip_set, notes = {}, object(), set()
+    ccs, cc_set = {}, object()
     blank = _blank()
     for name in _state["names"]:
         o = objects.get(name)
@@ -418,6 +456,15 @@ def _draw_points():
                 _floats(shader, "edges", clip[4], 4, MAX_EDGE)
                 if clip[5]:
                     notes.add(clip[5])
+        uid = _state["colour"].get(name, "")
+        if uid not in ccs:
+            ccs[uid] = colour_uniforms(scene, uid) if uid else None
+        cc = ccs[uid]
+        if cc_set is not cc:
+            cc_set = cc
+            shader.uniform_float("cc_gamma", cc[0] if cc else (1.0, 1.0, 1.0, 0.0))
+            shader.uniform_float("cc_gain", cc[1] if cc else (1.0, 1.0, 1.0, 1.0))
+            shader.uniform_float("contrast", cc[2] if cc else 0.0)
         mw = o.matrix_world
         shader.uniform_float("mvp", persp @ mw)
         shader.uniform_float("model", mw)
@@ -478,16 +525,19 @@ def _tick():
     props = getattr(scene, "ogc3dtiles", None) if scene is not None else None
     if _state["handle"] is None or props is None or not getattr(props, "gpu_points", False):
         return None
-    names, roots = [], {}
+    names, roots, colour = [], {}, {}
+    correct = any(it.use_color for it in props.tilesets)
     for o in bpy.data.objects:
         if _is_point_tile(o):
             names.append(o.name)
+            if correct:
+                colour[o.name] = _colour_uid(o)
             p = o.parent                             # the tileset's root: the parent, or a dataset Empty's
             while p is not None and CFG_PROP not in p and p.parent is not None:
                 p = p.parent
             roots[o.name] = p.name if p is not None and CFG_PROP in p else ""
     changed = names != _state["names"]
-    _state["names"], _state["roots"] = names, roots
+    _state["names"], _state["roots"], _state["colour"] = names, roots, colour
     _state["overlays"] = any(it.use_overlays for it in props.tilesets)
     for gone in set(_state["batches"]) - set(names):
         del _state["batches"][gone]
